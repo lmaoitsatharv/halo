@@ -5,6 +5,8 @@ in the same words as the release's opening line on GitHub.
 """
 
 RELEASES = (
+    ("0.8.2", "9 December 2026",
+     "The lyric style and room cards in Settings play along with the song you're listening to."),
     ("0.8.1", "17 November 2026",
      "A shorter update card, and Update history in Settings and the tray menu."),
     ("0.8.0", "16 November 2026",

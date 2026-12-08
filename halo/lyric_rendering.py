@@ -207,6 +207,43 @@ def lyric_presence(lines, position, reduced=False):
     return 1.
 
 
+def _after_a_pause(lines, index):
+    """True for the song's first words and for words that end a break long enough to fade the lyrics out."""
+    earlier = index - 1
+    while earlier >= 0 and not _sung(lines[earlier]):
+        earlier -= 1
+    return earlier < 0 or (earlier < index - 1 and _break_from(lines, index - 1)[1] >= BREAK_MIN)
+
+
+def _entered(line):
+    """A moment just after a line has faded in and its first word has begun."""
+    first_word = line.words[0].start if line.words else line.time
+    return max(line.time + BREAK_IN, first_word) + .05
+
+
+def card_position(lines, position):
+    """Where a small style card reads the song, so it shows the words being sung and never an empty break.
+
+    While words are sung this is the song's own position. Before the first words and through a break
+    the card waits on the words to come, already in view, until the song reaches them; through a short
+    pause and after the last words it keeps the words just sung.
+    """
+    sung = [i for i, line in enumerate(lines) if _sung(line)]
+    if not sung:
+        return position
+    index = bisect_right([line.time for line in lines], position) - 1
+    if index < sung[0]:
+        return _entered(lines[sung[0]])
+    if _sung(lines[index]):
+        return max(position, _entered(lines[index])) if _after_a_pause(lines, index) else position
+    began, length = _break_from(lines, index)
+    following = next((i for i in sung if i > index), None)
+    if following is not None and length >= BREAK_MIN:
+        return _entered(lines[following])
+    last = max(i for i in sung if i < index)
+    return max(lines[last].time, began - .05)
+
+
 @dataclass
 class TextShape:
     path: QPainterPath

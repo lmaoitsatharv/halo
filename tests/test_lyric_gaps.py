@@ -6,8 +6,8 @@ from unittest.mock import patch
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QApplication
 
-from halo.lyric_rendering import (LYRIC_STYLES, WordTimeline, lyric_presence, BREAK_MIN, BREAK_OUT, BREAK_IN,
-                                  BREAK_BLANK_STYLES)
+from halo.lyric_rendering import (LYRIC_STYLES, WordTimeline, lyric_presence, card_position, BREAK_MIN, BREAK_OUT,
+                                  BREAK_IN, BREAK_BLANK_STYLES)
 from halo.models import Lyrics, LyricLine, LyricWord, Track, parse_lrc
 from halo.widgets import LyricCanvas
 
@@ -246,6 +246,52 @@ class LyricGapTests(unittest.TestCase):
         self.assertEqual(lyric_presence(lines, 2, reduced=True), 1.)
         self.assertEqual(lyric_presence(lines, 1, reduced=True), 0.)
         self.assertEqual(lyric_presence([], 3), 1.)
+
+
+class CardPositionTests(unittest.TestCase):
+    """A small style card follows the song, but never sits on an empty break."""
+    SONG = parse_lrc("[00:00]\n[00:04]Let me hear the morning\n[00:07]Every window open\n[00:10]\n"
+                     "[00:11]Paper lanterns drifting\n[00:14]\n[00:24]Back into the chorus\n[00:28]")
+
+    def shown(self, position):
+        """The line a card shows at a playback position, and whether it is fully in view."""
+        held = card_position(self.SONG, position)
+        line = self.SONG[Lyrics(self.SONG).index_at(held)]
+        return line.text, lyric_presence(self.SONG, held)
+
+    def test_while_words_are_sung_the_card_reads_the_song_itself(self):
+        for position in (5, 8.5, 12, 25, 27.9):
+            self.assertEqual(card_position(self.SONG, position), position)
+
+    def test_before_the_first_words_the_card_waits_on_them_fully_in_view(self):
+        for position in (0, 2, 3.99, 4, 4.2):
+            self.assertEqual(self.shown(position), ("Let me hear the morning", 1.))
+        self.assertLess(card_position(self.SONG, 0) - 4, .5)
+
+    def test_through_a_long_break_the_card_waits_on_the_next_words(self):
+        for position in (14, 19, 23.99, 24, 24.2):
+            self.assertEqual(self.shown(position), ("Back into the chorus", 1.))
+
+    def test_waiting_ends_where_the_song_catches_up_so_nothing_jumps_back(self):
+        waited = card_position(self.SONG, 20)
+        self.assertEqual(card_position(self.SONG, waited - .01), waited)
+        self.assertEqual(card_position(self.SONG, waited + .01), waited + .01)
+
+    def test_a_short_pause_and_the_end_of_the_song_keep_the_last_words_sung(self):
+        for position in (10, 10.9):
+            self.assertEqual(self.shown(position), ("Every window open", 1.))
+            self.assertGreater(card_position(self.SONG, position), 9.5)
+        self.assertEqual(self.shown(40), ("Back into the chorus", 1.))
+
+    def test_the_card_waits_for_a_late_first_word(self):
+        song = parse_lrc("[00:04]<00:05.00>Late <00:05.50>start\n")
+        held = card_position(song, 1)
+        self.assertGreater(held, 5.)
+        self.assertEqual(WordTimeline(song, 10).at(0, held)[0], 0)
+
+    def test_words_with_nothing_to_sing_are_left_alone(self):
+        self.assertEqual(card_position(parse_lrc("[00:00]\n[00:05]\n"), 3), 3)
+        self.assertEqual(card_position([], 3), 3)
 
 
 if __name__ == "__main__":

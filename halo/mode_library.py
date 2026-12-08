@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (QAbstractButton, QDialog, QFrame, QGridLayout,
     QSplitter, QVBoxLayout, QWidget)
 
 from .glow import paint_halo_preview
-from .lyric_rendering import canonical_lyric_style
+from .lyric_rendering import canonical_lyric_style, card_position
 from .mode_catalog import all_modes, find_mode, MODE_TITLES
 from .models import Lyrics, LyricLine, Track
 from .scene_extras import COMPACT_CREDITS, extra_scene_layout, paint_extra_scene, _artwork_image
@@ -235,26 +235,74 @@ class _PreviewProxy:
 
 
 class _CardProxy(_PreviewProxy):
-    """A style card always plays the sample verse, whatever the listener has on."""
-    uses_live = False
+    """A card plays the sample verse, or, when it follows the song, the words being sung."""
+    def __init__(self, source, clock, spec, follows_song=False):
+        super().__init__(source, clock, spec)
+        self.follows_song = follows_song
+        self._sung_key = self._held_at = None
+
+    @property
+    def uses_live(self):
+        if not (self.follows_song and self.source.track.connected):
+            return False
+        # A frame asks this dozens of times; the answer only changes with the song's words.
+        lines = self.source.lyrics.lines
+        key = (id(lines), self.source.generation)
+        if key != self._sung_key:
+            self._sung_key, self._sings = key, any(line.text.strip() for line in lines)
+        return self._sings
 
     @property
     def position(self):
-        return self.clock.elapsed % CARD_LOOP
+        if not self.uses_live:
+            return self.clock.elapsed % CARD_LOOP
+        key = (self._sung_key, self.source.position, self.source.offset)
+        if key != self._held_at:
+            shift = self.source.offset / 1000
+            self._held_at, self._held = key, card_position(self.lyrics.lines, self.source.position + shift) - shift
+        return self._held
 
     @property
     def track(self):
+        if self.uses_live:
+            return super().track
         self._track.position, self._track.playing = self.position, self.clock.running
         return self._track
+
+    def moment(self):
+        """What a still card would show differently: the song and the place in it, or nothing for the sample."""
+        return (self.generation, round(self.position, 1)) if self.uses_live else None
+
+
+class _RoomCardProxy(_CardProxy):
+    """A room card's room: the song's own title, cover and time (Vinyl's arm, Horizon's sun), whatever its words do."""
+    @property
+    def plays_song(self):
+        return self.follows_song and bool(self.source.track.connected)
+
+    @property
+    def position(self):
+        return self.source.position if self.plays_song else super().position
+
+    @property
+    def track(self):
+        return replace(self.source.track, position=self.position) if self.plays_song else super().track
+
+    def moment(self):
+        if not self.plays_song:
+            return None
+        track = self.source.track
+        # Whole seconds: a room moves slowly, and its words keep their own finer moment.
+        return (self.source.generation, round(self.position), track.title, track.artist, track.album, hash(track.artwork))
 
 
 CARD_CLOCK = _PreviewClock()
 
 
 class StyleCard:
-    """One lyric style's real renderer at card size, drawn large and scaled down so small type stays clean."""
+    """One lyric style's real renderer at card size, on the song being played, drawn large and scaled down."""
     def __init__(self, controller, style, parent):
-        self.proxy = _CardProxy(controller, CARD_CLOCK, SimpleNamespace(kind="lyrics", key=style))
+        self.proxy = _CardProxy(controller, CARD_CLOCK, SimpleNamespace(kind="lyrics", key=style), follows_song=True)
         self.words = LyricCanvas(self.proxy, "immersive")
         self.words.setParent(parent)
         self.words.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
@@ -262,6 +310,9 @@ class StyleCard:
         self.words.setMinimumHeight(0)
         self.words.scene_mode = "lyrics"
         self.words.set_alignment("center")
+
+    def moment(self):
+        return self.proxy.moment()
 
     def paint(self, p, rect):
         CARD_CLOCK.tick(advance=not self.proxy.reduced_motion)
@@ -275,11 +326,11 @@ class StyleCard:
 
 class ModePreview(QWidget):
     """The real native mode renderer on a lightweight original demo stage."""
-    def __init__(self, controller, clock, spec, parent=None, proxy=None):
+    def __init__(self, controller, clock, spec, parent=None, proxy=None, words=None):
         super().__init__(parent)
         self.c, self.clock, self.spec = controller, clock, spec
         self.proxy = proxy or _PreviewProxy(controller, clock, spec)
-        self.words = LyricCanvas(self.proxy, "immersive")
+        self.words = LyricCanvas(words or self.proxy, "immersive")
         self.words.setParent(self)
         self.words.hide()
         self.words.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
@@ -303,9 +354,13 @@ class ModePreview(QWidget):
 
     def set_spec(self, spec, animate=False):
         changed = self.spec.identity != spec.identity
-        self.spec = self.proxy.spec = spec
+        proxies = {self.proxy, self.words.controller}
+        self.spec = spec
+        for proxy in proxies:
+            proxy.spec = spec
         if changed:
-            self.proxy._generation += 1
+            for proxy in proxies:
+                proxy._generation += 1
             self.reveal_animation.stop()
             if animate and not self.proxy.reduced_motion:
                 self.reveal_animation.setStartValue(.15)
@@ -462,13 +517,19 @@ class ModePreview(QWidget):
 
 
 class SceneCard:
-    """One room's real renderer at card size, with the listener's lyric style inside it."""
+    """One room's real renderer at card size, on the song being played, with the listener's lyric style inside it."""
     def __init__(self, controller, scene, parent):
         spec = find_mode("scenes", scene)
-        self.preview = ModePreview(controller, CARD_CLOCK, spec, parent, _CardProxy(controller, CARD_CLOCK, spec))
+        # The room keeps the song's own time; its words wait through breaks as a lyric style card's do.
+        self.preview = ModePreview(controller, CARD_CLOCK, spec, parent,
+                                   _RoomCardProxy(controller, CARD_CLOCK, spec, follows_song=True),
+                                   _CardProxy(controller, CARD_CLOCK, spec, follows_song=True))
         self.preview.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
         self.preview.hide()
         self.preview.setMinimumHeight(0)
+
+    def moment(self):
+        return self.preview.proxy.moment(), self.preview.words.controller.moment()
 
     def paint(self, p, rect):
         CARD_CLOCK.tick(advance=not self.preview.proxy.reduced_motion)

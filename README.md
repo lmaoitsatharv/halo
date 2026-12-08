@@ -2,7 +2,7 @@
 
 A Windows companion for the music you play, inspired by ambient music lighting and desktop lyrics. It follows **Spotify**, a browser tab (Spotify or Apple Music on the web, YouTube, YouTube Music) or a music app. Independent software; not affiliated with Spotify, Apple, Google, Lumn or Verci.
 
-> **Version:** this guide describes **Halo 0.8.1**. Since 0.6.0 Halo has been the **Gallery wall** design; 0.4.0 and 0.5.0 used a dark glass window with a sidebar, with the same pages and settings.
+> **Version:** this guide describes **Halo 0.8.2**. Since 0.6.0 Halo has been the **Gallery wall** design; 0.4.0 and 0.5.0 used a dark glass window with a sidebar, with the same pages and settings.
 
 ## Download for Windows
 
@@ -25,7 +25,11 @@ Keep **Halo.exe**, **_internal** and **licenses** together in the extracted fold
 
 ![Halo's Listening page on the light wall, playing its original visual demo](docs/images/halo-desktop.png)
 
-## What's new in 0.8.1
+## What's new in 0.8.2
+
+- **Cards that play your song.** In **Settings → Lyrics**, each style's card shows the line you're hearing, in that style, as the song plays. Through an intro or an instrumental break a card waits on the next line, so it never sits empty. In **Settings → Immersive**, each room's card shows your song's cover and title, its place in the song (Vinyl's tonearm, Horizon's sun) and the words being sung. With no song playing, or a song without synced lyrics, the cards show sample words as before.
+
+## In 0.8.1
 
 - **A shorter update card.** When a new version is ready, Halo shows the version, one line about it and **Update now**; the full notes are a click away on GitHub.
 - **Update history.** Every version, newest first, with its date and one short line, and any waiting update on top. Open it from **Settings → General → Updates** or the tray menu.
@@ -84,7 +88,7 @@ Earlier highlights: the Modes library with live previews, smoother audio pulses,
 
 **Try the visual demo** on the Listening page previews lighting and original timed text without a player. **Back to your music** ends the demo. The demo does not play audio.
 
-The main window opens centered in your monitor's usable area, and maximizing is remembered. Settings previews use the same glow and lyric renderers as the app, except that Fisheye in Settings and the Modes library is drawn with the standard painter. When synced lyrics are missing, clearly labelled original sample words appear without starting demo mode or changing playback. Page changes, hover effects and switches animate gently; **Reduce motion** settles them immediately.
+The main window opens centered in your monitor's usable area, and maximizing is remembered. Settings previews use the same glow and lyric renderers as the app, except that Fisheye in Settings and the Modes library is drawn with the standard painter. When synced lyrics are missing, the large preview shows clearly labelled original sample words without starting demo mode or changing playback. The style and room cards play the current song too, and fall back to the same sample words. Page changes, hover effects and switches animate gently; **Reduce motion** settles them immediately.
 
 ## Motion and lyric styles
 

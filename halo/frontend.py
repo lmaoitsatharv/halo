@@ -230,8 +230,9 @@ class ModeTile(QAbstractButton):
         else:
             dpr = self.devicePixelRatioF()
             cache_key = (preview.width(), preview.height(), dpr, self.c.primary.rgba(), self.c.secondary.rgba(),
-                         self.c.lyric_style, self.c.reduced_motion)
-            # All of a page's cards share 30 Hz, and reduced motion redraws only when the look changes.
+                         self.c.lyric_style, self.c.reduced_motion,
+                         self.live_card.moment() if self.live_card is not None else None)
+            # All of a page's cards share 30 Hz, and reduced motion redraws only when the look or the words change.
             if cache_key != self.preview_cache_key or (not self.c.reduced_motion and now - self.preview_cache_at >= 1 / 30):
                 self.preview_cache_key, self.preview_cache_at = cache_key, now
                 self.preview_cache = QPixmap(max(1, round(preview.width() * dpr)), max(1, round(preview.height() * dpr)))
