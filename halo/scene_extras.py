@@ -25,7 +25,7 @@ _EXTRA_CAPTIONS = {
     "scene_runway": "FOLLOW THE LIGHT",
     "scene_refraction": "COLOUR IN A DIFFERENT LIGHT",
 }
-# Every room drawn by a scene painter (the built-in Flow, Vinyl and Horizon, and the extras).
+# Every room drawn by a scene painter (the built-in Flow, Flow lyrics, Vinyl and Horizon, and the extras).
 SCENE_CAPTIONS = {**ROOM_CAPTIONS, **_EXTRA_CAPTIONS}
 PAINTED_SCENES = tuple(ROOM_SCENES) + EXTRA_SCENES
 # Rooms that keep the song's credits small in a lower corner, beside a thumbnail.

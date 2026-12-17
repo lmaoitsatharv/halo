@@ -1,4 +1,4 @@
-"""Three rooms built from the song itself: Flow, Vinyl and Horizon.
+"""Rooms built from the song itself: Flow, Flow lyrics, Vinyl and Horizon.
 
 Each follows the scene contract in scene_extras: a layout of native child
 rectangles plus a painter for everything behind them, so the Immersive room,
@@ -20,12 +20,14 @@ from .room_light import (CoverField, _artwork_image, colour, mix, paint_grain, p
 
 ROOM_SCENES = (
     ("flow", "Flow", "Your cover melts into a slow river of colour that fills the screen and swells with the music."),
+    ("flow_lyrics", "Flow lyrics", "Just the words, on Flow's river of colour poured from your cover."),
     ("vinyl", "Vinyl", "A turntable up close with its sleeve beside it: your cover turns on the label and the tonearm follows the song."),
     ("horizon", "Horizon", "A sun in your song's colours sets over still water as the song plays."),
 )
 
 ROOM_CAPTIONS = {
     "flow": "POURED FROM THE COVER",
+    "flow_lyrics": "JUST THE WORDS, IN COLOUR",
     "vinyl": "ON THE TURNTABLE",
     "horizon": "TILL THE SUN GOES DOWN",
 }
@@ -71,6 +73,19 @@ def _flow_layout(w, h):
         "album": _rect(x, song_y + 77, size, 20),
         "status": _rect(lyric_x + 8, bottom - 22, w - lyric_x - margin - 16, 18),
         "alignment": "left",
+    }
+
+
+def _flow_lyrics_layout(w, h):
+    """Flow with only the words: no cover or credits, the lyrics wide across the middle as in Lyrics only."""
+    margin, top, bottom, body = _body(w, h)
+    width = min(1160, w - 2 * margin - 36)
+    x = (w - width) / 2
+    return {
+        "canvas": _rect(x, top + 8, width, body - 16),
+        "status": _rect(x + 8, bottom - 22, width - 16, 18),
+        "alignment": "center",
+        "words_only": True,
     }
 
 
@@ -140,7 +155,7 @@ def _horizon_layout(w, h):
     }
 
 
-LAYOUTS = {"flow": _flow_layout, "vinyl": _vinyl_layout, "horizon": _horizon_layout}
+LAYOUTS = {"flow": _flow_layout, "flow_lyrics": _flow_lyrics_layout, "vinyl": _vinyl_layout, "horizon": _horizon_layout}
 
 
 def room_layout(scene, w, h):
@@ -207,16 +222,20 @@ def _flow(p, w, h, c, phase, layout, backdrop=False):
     energy = swell(c)
     a, b = vivid(c)
     room = QRectF(0, 0, w, h)
+    words_only = layout.get("words_only", False)
     if not backdrop:
         # With your own Background on, Flow keeps it and only adds its light and shading.
+        # Flow lyrics shares Flow's field, so switching between the two never restarts the river.
         _field(c, "flow").paint(p, room, c, phase, energy, **FLOW_LOOK)
-    art, words = QRectF(layout["cover"]), QRectF(layout["canvas"])
-    # The cover's own light gathers behind it, a little brighter on the swell.
-    bloom = QRadialGradient(art.center() + QPointF(0, art.height() * .08), art.width() * .92)
-    bloom.setColorAt(0, colour(mix(a, QColor("#ffffff"), .15), .3 + .14 * energy))
-    bloom.setColorAt(.55, colour(b, .1 + .05 * energy))
-    bloom.setColorAt(1, colour(b, 0))
-    p.fillRect(art.adjusted(-art.width(), -art.height(), art.width(), art.height()), bloom)
+    words = QRectF(layout["canvas"])
+    if not words_only:
+        # The cover's own light gathers behind it, a little brighter on the swell.
+        art = QRectF(layout["cover"])
+        bloom = QRadialGradient(art.center() + QPointF(0, art.height() * .08), art.width() * .92)
+        bloom.setColorAt(0, colour(mix(a, QColor("#ffffff"), .15), .3 + .14 * energy))
+        bloom.setColorAt(.55, colour(b, .1 + .05 * energy))
+        bloom.setColorAt(1, colour(b, 0))
+        p.fillRect(art.adjusted(-art.width(), -art.height(), art.width(), art.height()), bloom)
     # The colour stays bright across the room; only a soft shadow sits right behind the words.
     p.save()
     centre = words.center()
@@ -228,9 +247,10 @@ def _flow(p, w, h, c, phase, layout, backdrop=False):
     shadow.setColorAt(1, QColor(0, 0, 0, 0))
     p.fillRect(QRectF(-words.width() * .7, -words.width() * .7, words.width() * 1.4, words.width() * 1.4), shadow)
     p.restore()
-    # The same soft shadow keeps the song's credits readable on bright colour.
-    credits = QRectF(layout["song"]).united(QRectF(layout["album"]))
-    _soft_shadow(p, credits.adjusted(-credits.width() * .08, -10, credits.width() * .08, 12), 128)
+    if not words_only:
+        # The same soft shadow keeps the song's credits readable on bright colour.
+        credits = QRectF(layout["song"]).united(QRectF(layout["album"]))
+        _soft_shadow(p, credits.adjusted(-credits.width() * .08, -10, credits.width() * .08, 12), 128)
     floor = QLinearGradient(0, h * .6, 0, h)
     floor.setColorAt(0, QColor(0, 0, 0, 0))
     floor.setColorAt(1, QColor(0, 0, 0, 70))
@@ -715,7 +735,7 @@ def _horizon(p, w, h, c, phase, layout, backdrop=False):
     paint_grain(p, room)
 
 
-PAINTERS = {"flow": _flow, "vinyl": _vinyl, "horizon": _horizon}
+PAINTERS = {"flow": _flow, "flow_lyrics": _flow, "vinyl": _vinyl, "horizon": _horizon}
 
 
 def paint_room(p, w, h, controller, scene, phase, backdrop=False):

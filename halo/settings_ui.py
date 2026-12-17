@@ -508,13 +508,15 @@ class PreviewScreen(QWidget):
         elif extra_scene_layout(scene, 1000, 625) is not None:
             layout = extra_scene_layout(scene, 1000, 625)
             paint_extra_scene(p, 1000, 625, self.proxy, scene, self.proxy.motion_time, bool(painted))
-            if not layout.get("paints_cover"):
+            words_only = layout.get("words_only", False)
+            if not words_only and not layout.get("paints_cover"):
                 self.cover(p, QRectF(layout["cover"]))
             self.lyrics(p, QRectF(layout["canvas"]), scene, alignment=layout["alignment"])
             compact = scene in COMPACT_CREDITS
-            credits = (("song", self.c.track.title if self.c.track.connected else "Your favourite record", 14 if compact else 22),
-                       ("artist", self.c.track.artist if self.c.track.connected else "In your own atmosphere", 11 if compact else 16),
-                       ("album", self.c.track.album or "Sound in colour", 10 if compact else 12))
+            credits = () if words_only else (
+                ("song", self.c.track.title if self.c.track.connected else "Your favourite record", 14 if compact else 22),
+                ("artist", self.c.track.artist if self.c.track.connected else "In your own atmosphere", 11 if compact else 16),
+                ("album", self.c.track.album or "Sound in colour", 10 if compact else 12))
             for key, value, pixels in credits:
                 self.text(p, QRectF(layout[key]), value, pixels, QColor("#d9dee5"))
         elif scene == "studio":

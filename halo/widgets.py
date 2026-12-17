@@ -391,7 +391,7 @@ class LyricCanvas(QWidget):
         if self.mode == "floating":
             scale = self.text_scale()
             return min(48 * scale, max(20 * scale, w / 15))
-        giant = self.scene_mode in {"lyrics", "cinema", "orbit", "scene_runway", "horizon"}
+        giant = self.scene_mode in {"lyrics", "flow_lyrics", "cinema", "orbit", "scene_runway", "horizon"}
         return min(110 if giant else 76, max(25, min(w / (9 if giant else 11), h / 7)))
 
     def _line_emblem(self, p, kind, x, y, radius, focus, opacity, phase):
@@ -440,7 +440,7 @@ class LyricCanvas(QWidget):
         gutter = radius * 4.5
         width = max(1, w - margin * 2 - gutter)
         spacing = max(42, min(h * .30, size * 2.75))
-        alignment = "center" if self.scene_mode in {"lyrics", "cinema", "orbit"} else self.alignment
+        alignment = "center" if self.scene_mode in {"lyrics", "flow_lyrics", "cinema", "orbit"} else self.alignment
         for i in range(max(0, index - 3), min(len(c.lyrics.lines), index + 4)):
             text = c.lyrics.lines[i].text
             if not text.strip():

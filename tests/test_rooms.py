@@ -66,9 +66,10 @@ def luminance(pixels):
 
 
 class RoomCatalogueTests(unittest.TestCase):
-    def test_three_new_rooms_are_included_after_the_original_four(self):
-        self.assertEqual(ROOMS, ["flow", "vinyl", "horizon"])
-        self.assertEqual(BASE_MODE_KEYS["scenes"], ("studio", "lyrics", "cinema", "orbit", "flow", "vinyl", "horizon"))
+    def test_the_new_rooms_are_included_after_the_original_four(self):
+        self.assertEqual(ROOMS, ["flow", "flow_lyrics", "vinyl", "horizon"])
+        self.assertEqual(BASE_MODE_KEYS["scenes"],
+                         ("studio", "lyrics", "cinema", "orbit", "flow", "flow_lyrics", "vinyl", "horizon"))
         self.assertEqual([key for key, _, _ in IMMERSIVE_SCENES],
                          ["studio", "lyrics", "cinema", "orbit", *ROOMS, *(key for key, _, _ in EXTRA_SCENES)])
         for key in ROOMS:
@@ -87,18 +88,37 @@ class RoomLayoutTests(unittest.TestCase):
             for scene in ROOMS:
                 with self.subTest(scene=scene, size=(width, height)):
                     layout = extra_scene_layout(scene, width, height)
-                    for key in ("cover", "canvas", "song", "artist", "album", "status"):
+                    parts = ("canvas", "status") if layout.get("words_only") else (
+                        "cover", "canvas", "song", "artist", "album", "status")
+                    for key in parts:
                         rect = layout[key]
                         self.assertGreater(rect.width(), 0)
                         self.assertGreaterEqual(rect.left(), 0)
                         self.assertGreaterEqual(rect.top(), 65)
                         self.assertLess(rect.right(), width)
                         self.assertLess(rect.bottom(), height - 120)
-                    for key in ("cover", "song", "artist", "album"):
+                    for key in set(parts) - {"canvas", "status"}:
                         self.assertFalse(layout[key].intersects(layout["canvas"]), key)
                     self.assertGreaterEqual(layout["canvas"].height(), 160)
                     canvases.add(tuple(layout["canvas"].getRect()))
-            self.assertEqual(len(canvases), 3)
+            self.assertEqual(len(canvases), len(ROOMS))
+
+    def test_flow_lyrics_is_just_the_words_across_the_middle(self):
+        for width, height in SIZES:
+            with self.subTest(size=(width, height)):
+                layout = extra_scene_layout("flow_lyrics", width, height)
+                flow = extra_scene_layout("flow", width, height)
+                self.assertTrue(layout["words_only"])
+                for key in ("cover", "song", "artist", "album"):
+                    self.assertNotIn(key, layout)
+                self.assertFalse(flow.get("words_only", False))
+                canvas = layout["canvas"]
+                self.assertEqual(layout["alignment"], "center")
+                self.assertLessEqual(abs(canvas.center().x() - width / 2), 1)
+                # As wide as Lyrics only's words: most of the screen, up to 1160 px.
+                self.assertGreaterEqual(canvas.width(), min(1160, width * .8))
+                self.assertLessEqual(canvas.width(), 1160)
+                self.assertEqual((canvas.top(), canvas.bottom()), (flow["canvas"].top(), flow["canvas"].bottom()))
 
     def test_the_turntable_runs_off_the_corner_and_stays_left_of_the_words(self):
         for width, height in SIZES:
@@ -153,7 +173,7 @@ class RoomPaintingTests(unittest.TestCase):
 
     def test_each_room_is_its_own_picture(self):
         art = original_art()
-        self.assertEqual(len({digest(render(scene, controller(artwork=art))) for scene in ROOMS}), 3)
+        self.assertEqual(len({digest(render(scene, controller(artwork=art))) for scene in ROOMS}), len(ROOMS))
 
     def test_rooms_move_while_playing_and_hold_still_when_paused_or_reduced(self):
         art = original_art()
@@ -168,7 +188,7 @@ class RoomPaintingTests(unittest.TestCase):
 
     def test_rooms_use_the_actual_cover_and_ignore_a_broken_one(self):
         art = original_art()
-        for scene in ("flow", "vinyl"):
+        for scene in ("flow", "flow_lyrics", "vinyl"):
             with self.subTest(scene=scene):
                 none = digest(render(scene, controller(reduced=True)))
                 self.assertNotEqual(none, digest(render(scene, controller(reduced=True, artwork=art))))
@@ -226,35 +246,38 @@ class RoomPaintingTests(unittest.TestCase):
             paint_extra_scene(painter, 1000, 625, c, scene, 0, backdrop)
             painter.end()
             return QColor(image.pixel(700, 120))
-        kept = over_red("flow", True)
-        self.assertGreater(kept.red(), kept.green() + 40)
-        self.assertNotEqual(over_red("flow", False).rgb(), kept.rgb())
+        for scene in ("flow", "flow_lyrics"):
+            with self.subTest(scene=scene):
+                kept = over_red(scene, True)
+                self.assertGreater(kept.red(), kept.green() + 40)
+                self.assertNotEqual(over_red(scene, False).rgb(), kept.rgb())
         for scene in ("vinyl", "horizon"):
             with self.subTest(scene=scene):
                 self.assertEqual(over_red(scene, True).rgb(), over_red(scene, False).rgb())
 
-    def flow_frames(self, art, frames=range(0, 60, 6), width=1000, height=625):
-        """Flow's backdrop for one listener over a minute of play, as linear and display values."""
+    def flow_frames(self, art, frames=range(0, 60, 6), width=1000, height=625, scene="flow"):
+        """Flow's backdrop for one listener over a minute of play, as display values."""
         scene_rooms._FIELDS.clear()
         c = controller(artwork=art, pulse=.8)
         for phase in frames:
             image = QImage(width, height, QImage.Format.Format_ARGB32_Premultiplied)
             image.fill(QColor("#000000"))
             painter = QPainter(image)
-            paint_extra_scene(painter, width, height, c, "flow", float(phase))
+            paint_extra_scene(painter, width, height, c, scene, float(phase))
             painter.end()
             image = image.convertToFormat(QImage.Format.Format_RGB888)
             rows = np.frombuffer(bytes(image.constBits()), np.uint8).reshape(height, image.bytesPerLine())
             yield rows[:, :width * 3].reshape(height, width, 3).astype(np.float32) / 255.
 
     def test_flow_is_colourful_and_dark_covers_glow_instead_of_going_black(self):
-        for name, colours in (("bright", ("#365c9a", "#dd8f9f", "#e6cb79")), ("dark", ("#050505", "#0b0b0e", "#c0182a"))):
-            with self.subTest(cover=name):
-                frames = list(self.flow_frames(original_art(colours), range(0, 60, 12)))
-                level = np.mean([frame.mean() for frame in frames])
-                chroma = np.mean([(frame.max(axis=2) - frame.min(axis=2)).mean() for frame in frames])
-                self.assertGreater(level, .2)
-                self.assertGreater(chroma, .2)
+        for scene in ("flow", "flow_lyrics"):
+            for name, colours in (("bright", ("#365c9a", "#dd8f9f", "#e6cb79")), ("dark", ("#050505", "#0b0b0e", "#c0182a"))):
+                with self.subTest(scene=scene, cover=name):
+                    frames = list(self.flow_frames(original_art(colours), range(0, 60, 12), scene=scene))
+                    level = np.mean([frame.mean() for frame in frames])
+                    chroma = np.mean([(frame.max(axis=2) - frame.min(axis=2)).mean() for frame in frames])
+                    self.assertGreater(level, .2)
+                    self.assertGreater(chroma, .2)
 
     def test_flow_keeps_words_and_credits_readable(self):
         # White text needs the background's relative luminance at or under 0.183 for 4.5:1.
@@ -278,6 +301,32 @@ class RoomPaintingTests(unittest.TestCase):
             for key, value in worst.items():
                 with self.subTest(cover=name, region=key):
                     self.assertLessEqual(value, .183)
+
+    def test_flow_lyrics_keeps_the_words_readable(self):
+        words = extra_scene_layout("flow_lyrics", 1000, 625)["canvas"]
+        # The middle line and the lines either side of it, across the centre of the words.
+        ys = slice(words.center().y() - 70, words.center().y() + 70)
+        xs = slice(words.left() + words.width() // 6, words.right() - words.width() // 6)
+        weights = np.array([.2126, .7152, .0722], dtype=np.float32)
+        covers = {"bright": ("#365c9a", "#dd8f9f", "#e6cb79"), "dark": ("#050505", "#0b0b0e", "#c0182a"),
+                  "white": ("#ffffff", "#f4f4f4", "#e8e8e8"), "yellow": ("#ffe14d", "#ffd000", "#fff2a8")}
+        for name, colours in covers.items():
+            worst = 0.
+            for frame in self.flow_frames(original_art(colours), scene="flow_lyrics"):
+                linear = np.where(frame <= .04045, frame / 12.92, ((frame + .055) / 1.055) ** 2.4) @ weights
+                worst = max(worst, float(np.percentile(linear[ys, xs], 90)))
+            with self.subTest(cover=name):
+                self.assertLessEqual(worst, .183)
+
+    def test_flow_lyrics_is_flow_without_the_cover_s_glow(self):
+        # The same river of colour, and nothing gathered where Flow's cover would be.
+        c = controller(artwork=original_art(), reduced=True)
+        flow, words = render("flow", c), render("flow_lyrics", c)
+        cover = extra_scene_layout("flow", 1000, 625)["cover"]
+        corner = QPointF(30, 600).toPoint()
+        self.assertLess(abs(QColor(flow.pixel(corner)).lightness() - QColor(words.pixel(corner)).lightness()), 6)
+        self.assertGreater(QColor(flow.pixel(cover.center())).lightness(),
+                           QColor(words.pixel(cover.center())).lightness() + 8)
 
     def test_painter_state_is_preserved(self):
         image = QImage(1000, 625, QImage.Format.Format_ARGB32_Premultiplied)
@@ -402,7 +451,9 @@ class ImmersiveRoomTests(unittest.TestCase):
                     self.window._arrange()
                     layout = extra_scene_layout(scene, width, height)
                     self.assertEqual(self.window.canvas.geometry(), layout["canvas"])
-                    self.assertEqual(self.window.cover.isVisible(), scene != "vinyl")
+                    self.assertEqual(self.window.cover.isVisible(), scene not in ("vinyl", "flow_lyrics"))
+                    for label in (self.window.title, self.window.artist, self.window.album):
+                        self.assertEqual(label.isVisible(), scene != "flow_lyrics")
                     self.assertLess(self.window.canvas.geometry().bottom(), self.window.player.geometry().top())
                     self.assertEqual(self.window.scene_caption.text(), SCENE_CAPTIONS[scene])
                     self.assertFalse(self.window.scene_caption.isVisible())
@@ -435,13 +486,22 @@ class ImmersiveRoomTests(unittest.TestCase):
 
     def test_background_switch_is_off_limits_in_whole_scene_rooms(self):
         self.c.background_source = "image"
-        for scene, allowed in (("studio", True), ("flow", True), ("vinyl", False), ("horizon", False)):
+        for scene, allowed in (("studio", True), ("flow", True), ("flow_lyrics", True), ("vinyl", False), ("horizon", False)):
             with self.subTest(scene=scene):
                 self.c.set("immersive_mode", scene)
                 entry = next(item for item in self.window.menu_entries() if item.text == "Background")
                 self.assertEqual(entry.enabled(), allowed)
                 if not allowed:
                     self.assertFalse(self.window.media_background._active)
+
+    def test_flow_lyrics_draws_the_words_as_large_as_lyrics_only(self):
+        sizes = {}
+        for scene in ("lyrics", "flow_lyrics", "flow"):
+            self.c.set("immersive_mode", scene)
+            self.window.canvas.resize(1100, 700)
+            sizes[scene] = self.window.canvas._base_size()
+        self.assertEqual(sizes["flow_lyrics"], sizes["lyrics"])
+        self.assertGreater(sizes["flow_lyrics"], sizes["flow"])
 
     def test_rooms_are_in_the_room_menu(self):
         names = [self.window.scene_select.itemData(i) for i in range(self.window.scene_select.count())]

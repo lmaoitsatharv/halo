@@ -410,13 +410,14 @@ class ModePreview(QWidget):
         layout = extra_scene_layout(scene, 1000, 625)
         if layout:
             paint_extra_scene(p, 1000, 625, c, scene, phase)
-            if not layout.get("paints_cover"):
+            words_only = layout.get("words_only", False)
+            if not words_only and not layout.get("paints_cover"):
                 self._cover(p, QRectF(layout["cover"]))
             self._lyrics(p, QRectF(layout["canvas"]), scene, layout.get("alignment", "left"))
             compact = scene in COMPACT_CREDITS
-            for key, text, size in (("song", c.track.title, 14 if compact else 22),
-                                     ("artist", c.track.artist, 11 if compact else 13),
-                                     ("album", c.track.album, 10)):
+            for key, text, size in (() if words_only else (("song", c.track.title, 14 if compact else 22),
+                                                            ("artist", c.track.artist, 11 if compact else 13),
+                                                            ("album", c.track.album, 10))):
                 _text(p, QRectF(layout[key]), text, size, QColor("#c2becf"))
         elif scene == "studio":
             self._cover(p, QRectF(72, 150, 255, 255))

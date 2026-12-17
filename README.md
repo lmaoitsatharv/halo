@@ -2,7 +2,7 @@
 
 A Windows companion for the music you play, inspired by ambient music lighting and desktop lyrics. It follows **Spotify**, a browser tab (Spotify or Apple Music on the web, YouTube, YouTube Music) or a music app. Independent software; not affiliated with Spotify, Apple, Google, Lumn or Verci.
 
-> **Version:** this guide describes **Halo 0.8.2**. Since 0.6.0 Halo has been the **Gallery wall** design; 0.4.0 and 0.5.0 used a dark glass window with a sidebar, with the same pages and settings.
+> **Version:** this guide describes **Halo 0.8.3**. Since 0.6.0 Halo has been the **Gallery wall** design; 0.4.0 and 0.5.0 used a dark glass window with a sidebar, with the same pages and settings.
 
 ## Download for Windows
 
@@ -25,7 +25,11 @@ Keep **Halo.exe**, **_internal** and **licenses** together in the extracted fold
 
 ![Halo's Listening page on the light wall, playing its original visual demo](docs/images/halo-desktop.png)
 
-## What's new in 0.8.2
+## What's new in 0.8.3
+
+- **Flow lyrics, a new Immersive room.** Just the words, on Flow's river of colour from your cover: no album cover or credits, and the lyrics large across the middle as in **Lyrics only**. Your own background shows in it as it does in Flow. Choose it from Immersive's **Room ›** menu or in **Immersive** at the top of Halo.
+
+## In 0.8.2
 
 - **Cards that play your song.** In **Settings → Lyrics**, each style's card shows the line you're hearing, in that style, as the song plays. Through an intro or an instrumental break a card waits on the next line, so it never sits empty. In **Settings → Immersive**, each room's card shows your song's cover and title, its place in the song (Vinyl's tonearm, Horizon's sun) and the words being sung. With no song playing, or a song without synced lyrics, the cards show sample words as before.
 
@@ -83,7 +87,7 @@ Earlier highlights: the Modes library with live previews, smoother audio pulses,
 4. The handset holds previous, play, next and the timeline, then **Share** (**Ctrl+Shift+S**), **Mini player** (**Ctrl+Shift+M**) and **Immersive** (**F11**). **Space** plays and pauses; **Ctrl+Left** and **Ctrl+Right** skip. The mini player stays on top in the style you choose (Case, Notch, Capsule, Disc or Poster); drag it anywhere, click its cover or press **Esc** to bring Halo back, and right-click it to change its style.
 5. In **Lyrics**, turn on **Floating lyrics**, then minimize Halo or close its window to the tray. Lyrics keep advancing above your desktop with clicks passing through them. Restoring the window, or opening the mini player, hides the floating text.
    Use **Adjust…** in the **Position & size** row to choose a monitor, drag the preview, adjust horizontal/vertical position, use the nine presets, or make the words larger or smaller with **Size** (50–200%). **Preview on desktop** shows the actual placement while the settings are open. **Reset position** restores bottom-center placement on the primary display.
-6. **Immersive** (**F11**) opens the selected room inside the same window: Listening room, Lyrics only, Cinema, Orbit, Flow, Vinyl or Horizon. The menu key at its top left changes the room, lyric style and lighting, switches your background on or off, and returns to Halo. The header and player fade, and the cursor hides, after 1.5 seconds without cursor movement; move the mouse to reveal them. Press **Space** to play/pause and **Esc** or **F11** to return.
+6. **Immersive** (**F11**) opens the selected room inside the same window: Listening room, Lyrics only, Cinema, Orbit, Flow, Flow lyrics, Vinyl or Horizon. The menu key at its top left changes the room, lyric style and lighting, switches your background on or off, and returns to Halo. The header and player fade, and the cursor hides, after 1.5 seconds without cursor movement; move the mouse to reveal them. Press **Space** to play/pause and **Esc** or **F11** to return.
 7. Right-click Halo's icon in the system tray to open Halo, Settings, Modes, the mini player (and choose its style) or immersive view, toggle the screen-edge glow, **Check for updates**, see the **Update history**, or **Quit Halo** completely.
 
 **Try the visual demo** on the Listening page previews lighting and original timed text without a player. **Back to your music** ends the demo. The demo does not play audio.
@@ -144,7 +148,7 @@ For different or incorrect words, use **Wrong lyrics? Choose a match…** to com
 
 ## Immersive backgrounds
 
-Open **Immersive** at the top, or **Background settings…** in Immersive's menu. Select the original **Ambient** scene, current-song **Album artwork**, a local **Image**, or a local **Video**. The menu's **Background** switch turns your background off (Halo's own light) and back on, remembering the last one. These choices apply inside Halo's immersive view; they do not change the Windows desktop wallpaper. Flow shows your background in place of its own colour field. Vinyl and Horizon draw a whole scene, so your background isn't shown in them and the **Background** switch is off there.
+Open **Immersive** at the top, or **Background settings…** in Immersive's menu. Select the original **Ambient** scene, current-song **Album artwork**, a local **Image**, or a local **Video**. The menu's **Background** switch turns your background off (Halo's own light) and back on, remembering the last one. These choices apply inside Halo's immersive view; they do not change the Windows desktop wallpaper. Flow and Flow lyrics show your background in place of their own colour field. Vinyl and Horizon draw a whole scene, so your background isn't shown in them and the **Background** switch is off there.
 
 The right-hand preview uses the actual media and rendering controls. Start with **Cinematic**, **Soft focus**, **Vivid**, **Monochrome** or **Dreamy**, then adjust blur, dimming, saturation, vignette and album-colour tint. Framing controls include fill/fit, zoom and horizontal/vertical focus. Still, drift and breathe motion have an adjustable speed.
 

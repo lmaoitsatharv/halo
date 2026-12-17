@@ -479,7 +479,9 @@ class Immersive(QWidget):
         self.player.setGeometry((w - footer_width) // 2, h - 124 if compact else h - 140, footer_width, 84)
         top, bottom = (88 if compact else 108), self.player.y() - (22 if compact else 32)
         body_height = max(200, bottom - top)
-        lyrics_only = self.scene == "lyrics"
+        extra_layout = extra_scene_layout(self.scene, w, h)
+        # Lyrics only, and rooms that show only the words (Flow lyrics), hide the cover and credits.
+        lyrics_only = self.scene == "lyrics" or bool(extra_layout and extra_layout.get("words_only"))
         for widget in (self.cover, self.title, self.artist, self.album):
             widget.setVisible(not lyrics_only)
         self.left_column.setVisible(False)
@@ -490,16 +492,17 @@ class Immersive(QWidget):
         shadow = self.cover.graphicsEffect()
         shadow.setBlurRadius(18 if compact_credits else 52)
         shadow.setOffset(0, 3 if compact_credits else 14)
-        extra_layout = extra_scene_layout(self.scene, w, h)
         if extra_layout is not None:
-            self.cover.setFixedSize(extra_layout["cover"].size())
-            self.cover.move(extra_layout["cover"].topLeft())
-            for key, widget in (("canvas", self.canvas), ("song", self.title), ("artist", self.artist),
-                                ("album", self.album), ("status", self.lyrics_status)):
-                widget.setGeometry(extra_layout[key])
+            if not lyrics_only:
+                self.cover.setFixedSize(extra_layout["cover"].size())
+                self.cover.move(extra_layout["cover"].topLeft())
+                for key, widget in (("song", self.title), ("artist", self.artist), ("album", self.album)):
+                    widget.setGeometry(extra_layout[key])
+            self.canvas.setGeometry(extra_layout["canvas"])
+            self.lyrics_status.setGeometry(extra_layout["status"])
             self.canvas.set_alignment(extra_layout["alignment"])
             # A room that paints the artwork itself (Vinyl's turning label) hides the flat cover.
-            self.cover.setVisible(not extra_layout.get("paints_cover", False))
+            self.cover.setVisible(not lyrics_only and not extra_layout.get("paints_cover", False))
             self.now_label.hide()
             self.words_label.hide()
         elif self.scene == "lyrics":
