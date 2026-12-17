@@ -8,7 +8,7 @@ import time
 import unittest
 from unittest import mock
 
-from PySide6.QtCore import QSettings, Qt
+from PySide6.QtCore import QPoint, QRectF, QSettings, Qt
 from PySide6.QtWidgets import QApplication
 
 from halo import updater
@@ -298,6 +298,63 @@ class UpdateWindowTests(unittest.TestCase):
         self.window.sheet.dismiss()
         self.assertFalse(self.window.sheet.isVisible())
         self.assertEqual(service.deferred, "0.7.0")
+
+    def ready(self, service):
+        service.release = updater.pick_release(release_json())
+        service.state, service.package, service.stated = "ready", Path(self.temp.name), "0.7.0"
+        service.changed.emit()
+
+    def dot_pixel(self):
+        from halo.gallery import badge_centre
+        key = self.window.settings_button
+        centre = badge_centre(QRectF(key.rect()).adjusted(3, 4, -3, -5), 12)
+        image = key.grab().toImage()
+        ratio = image.devicePixelRatio()
+        return image.pixelColor(round(centre.x() * ratio), round(centre.y() * ratio))
+
+    def test_the_settings_key_carries_a_red_dot_while_an_update_waits_to_install(self):
+        key, service = self.window.settings_button, self.window.updates
+        self.assertFalse(key.badge)
+        self.assertLess(self.dot_pixel().red() - self.dot_pixel().green(), 60)  # no dot: the tile's own colour
+        service.release = updater.pick_release(release_json())
+        for state in ("checking", "downloading", "available", "current", "error"):
+            service.state = state
+            service.changed.emit()
+            self.assertFalse(key.badge, state)  # only a downloaded, checked update earns the dot
+        self.ready(service)
+        self.assertTrue(key.badge)
+        self.assertIn("Halo 0.7.0 is ready to install", key.toolTip())
+        self.assertEqual(key.accessibleDescription(), "Halo 0.7.0 is ready to install")
+        dot = self.dot_pixel()
+        self.assertGreater(dot.red(), 180)
+        self.assertLess(dot.green(), 110)
+        service.state = "installing"
+        service.changed.emit()
+        self.assertFalse(key.badge)
+        self.assertNotIn("ready to install", key.toolTip())
+        self.assertEqual(key.accessibleDescription(), "")
+        service.state = "ready"  # the update couldn't start: it waits again, and so does the dot
+        service.changed.emit()
+        self.assertTrue(key.badge)
+
+    def test_the_dot_leads_to_the_updates_group_the_first_time_settings_opens(self):
+        self.window.resize(1100, 640)
+        QApplication.processEvents()
+        self.ready(self.window.updates)
+        studio = self.window.settings_dialog
+        self.window.settings_button.click()
+        QApplication.processEvents()
+        group = studio.updates_group
+        scroll = group.parentWidget().parentWidget().parentWidget()
+        top = group.mapTo(scroll.viewport(), QPoint(0, 0)).y()
+        self.assertGreaterEqual(top, 0)
+        self.assertLessEqual(top + min(group.height(), scroll.viewport().height()), scroll.viewport().height())
+        # Once is enough: next time Settings opens where it was left.
+        scroll.verticalScrollBar().setValue(0)
+        self.window.navigate("listening")
+        self.window.settings_button.click()
+        QApplication.processEvents()
+        self.assertEqual(scroll.verticalScrollBar().value(), 0)
 
     def test_an_unasked_offer_waits_for_the_room_to_close(self):
         service = self.window.updates

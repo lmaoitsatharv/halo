@@ -2,7 +2,7 @@
 
 A Windows companion for the music you play, inspired by ambient music lighting and desktop lyrics. It follows **Spotify**, a browser tab (Spotify or Apple Music on the web, YouTube, YouTube Music) or a music app. Independent software; not affiliated with Spotify, Apple, Google, Lumn or Verci.
 
-> **Version:** this guide describes **Halo 0.8.3**. Since 0.6.0 Halo has been the **Gallery wall** design; 0.4.0 and 0.5.0 used a dark glass window with a sidebar, with the same pages and settings.
+> **Version:** this guide describes **Halo 0.8.4**. Since 0.6.0 Halo has been the **Gallery wall** design; 0.4.0 and 0.5.0 used a dark glass window with a sidebar, with the same pages and settings.
 
 ## Download for Windows
 
@@ -17,7 +17,7 @@ Windows 10 (1809+) or Windows 11 · 64-bit · Portable · No Python or GitHub ac
 
 Keep **Halo.exe**, **_internal** and **licenses** together in the extracted folder. Run the app from that folder, after extraction. No installation is needed. To quit completely, right-click the Halo icon in the system tray → **Quit Halo**.
 
-**Updating.** From 0.7.0 on, Halo updates itself: it checks GitHub's releases when it starts and every six hours, downloads a new version in the background and asks before installing it (**Update now** or **Later**). **Update history**, in **Settings → General → Updates** and the tray menu, lists every version with its date and one line about it. Halo then closes, puts the new version in place and opens again; if the new version doesn't start, Halo puts the old one back. Your preferences are kept separately in Windows and are not touched. Turn the checks off in **Settings → General → Updates**, or use **Check now** there or **Check for updates** in the tray menu. Halo updates itself only when its folder can be changed without administrator rights; otherwise, download the new ZIP as before.
+**Updating.** From 0.7.0 on, Halo updates itself: it checks GitHub's releases when it starts and every six hours, downloads a new version in the background and asks before installing it (**Update now** or **Later**). While a downloaded update waits, a red dot sits on the **Settings** key. **Update history**, in **Settings → General → Updates** and the tray menu, lists every version with its date and one line about it. Halo then closes, puts the new version in place and opens again; if the new version doesn't start, Halo puts the old one back. Your preferences are kept separately in Windows and are not touched. Turn the checks off in **Settings → General → Updates**, or use **Check now** there or **Check for updates** in the tray menu. Halo updates itself only when its folder can be changed without administrator rights; otherwise, download the new ZIP as before.
 
 **Coming from 0.6.0 or earlier?** Those versions can't update themselves, so download the latest version once by hand: quit Halo from its tray icon, extract the new ZIP into a fresh folder, then open the new **Halo.exe**. Your preferences carry over.
 
@@ -25,7 +25,11 @@ Keep **Halo.exe**, **_internal** and **licenses** together in the extracted fold
 
 ![Halo's Listening page on the light wall, playing its original visual demo](docs/images/halo-desktop.png)
 
-## What's new in 0.8.3
+## What's new in 0.8.4
+
+- **An update dot.** When a new version has downloaded and been checked, a small red dot sits on the **Settings** key until you install it. The first time you open Settings after that, it goes straight to **Updates**, where **Update now** is. Halo still asks before installing, and the dot never shows while a download is under way.
+
+## In 0.8.3
 
 - **Flow lyrics, a new Immersive room.** Just the words, on Flow's river of colour from your cover: no album cover or credits, and the lyrics large across the middle as in **Lyrics only**. Your own background shows in it as it does in Flow. Choose it from Immersive's **Room ›** menu or in **Immersive** at the top of Halo.
 

@@ -31,6 +31,8 @@ HANDSET_MUTED = QColor("#aab7b1")
 MINT = QColor("#b7e4ad")
 MINT_TOP = QColor("#d3f1cb")
 FOCUS = QColor("#2f7d6d")
+# Something is waiting for you (an update ready to install). Clear on the light wall and after hours.
+ALERT = QColor("#e5484d")
 # The house green, dark enough for text on the wall and on cards.
 ACCENT_INK = QColor("#24685b")
 # What casts shadows and recesses: green-black on the light wall, black after hours.
@@ -336,10 +338,23 @@ class NavTile(_Hover):
         self.setText(text)
         self.glyph = glyph
         self.standalone = standalone
+        self.badge = False
+        self.badge_note = ""
+        self._tooltip = f"{text}  ·  {hint}" if hint else text
         self.setCheckable(True)
         self.setAccessibleName(text)
-        self.setToolTip(f"{text}  ·  {hint}" if hint else text)
+        self.setToolTip(self._tooltip)
         self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+
+    def set_badge(self, on, note=""):
+        """A small red dot on the tile's corner: something here is waiting for you. The note says what."""
+        on, note = bool(on), note if on else ""
+        if (on, note) == (self.badge, self.badge_note):
+            return
+        self.badge, self.badge_note = on, note
+        self.setToolTip(f"{self._tooltip}\n{note}" if note else self._tooltip)
+        self.setAccessibleDescription(note)
+        self.update()
 
     def sizeHint(self):
         metrics = QFontMetricsF(face(13, QFont.Weight.DemiBold))
@@ -358,13 +373,15 @@ class NavTile(_Hover):
         body = QRectF(self.rect()).adjusted(3, 4, -3, -5)
         radius = 12
         ink = QColor(INK if selected or h > .5 else INK_SOFT)
+        surface = QColor(WALL)
         if self.standalone and not selected:
             if not down:
                 paint_shadow(p, body, radius, 6 + 3 * h, .16 + .06 * h, 2 + h)
             else:
                 body.translate(0, 1)
             p.setPen(QPen(tint(INK, 26), 1))
-            p.setBrush(hexc("#f3f6f2") if down else mix(CARD, hexc("#fbfcfa"), h))
+            surface = hexc("#f3f6f2") if down else mix(CARD, hexc("#fbfcfa"), h)
+            p.setBrush(surface)
             p.drawRoundedRect(body, radius, radius)
         elif selected:
             if down:
@@ -374,7 +391,8 @@ class NavTile(_Hover):
                 paint_shadow(p, body, radius, 9, .24, 3)
             p.setPen(Qt.PenStyle.NoPen)
             # After hours the lifted tile is lit a little brighter than the cards, so it reads as raised.
-            p.setBrush(INK if self.standalone else (QColor("#2e3a35") if is_dark() else CARD))
+            surface = QColor(INK) if self.standalone else (QColor("#2e3a35") if is_dark() else QColor(CARD))
+            p.setBrush(surface)
             if self.standalone:
                 ink = QColor(ON_INK)
             p.drawRoundedRect(body, radius, radius)
@@ -402,8 +420,25 @@ class NavTile(_Hover):
         p.setPen(ink)
         p.drawText(QRectF(x + 26, body.top(), text_width + 4, body.height()),
                    Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, self.text())
+        if self.badge:
+            paint_badge(p, body, radius, surface)
         if self.show_focus():
             paint_focus(p, body, radius)
+
+
+def badge_centre(body, radius):
+    """Where a tile's dot sits: on its rounded top-right corner, halfway round the curve."""
+    inset = radius * .29  # 1 - cos(45°)
+    return QPointF(body.right() - inset, body.top() + inset)
+
+
+def paint_badge(p, body, radius, surface, size=10.):
+    """A red dot on the tile's corner, ringed in the tile's own colour so it reads as cut into the edge."""
+    p.save()
+    p.setPen(QPen(surface, 2))
+    p.setBrush(ALERT)
+    p.drawEllipse(badge_centre(body, radius), size / 2, size / 2)
+    p.restore()
 
 
 class PlaceNav(QFrame):

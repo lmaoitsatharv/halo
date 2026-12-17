@@ -1191,6 +1191,7 @@ class SettingsStudio(QDialog):
         """The version, what the updater is doing, a key to check or install, and the automatic switch."""
         service = self.owner.updates
         updates = self.group(page, "Updates")
+        self.updates_group = updates.parentWidget()
         row = QHBoxLayout()
         row.setContentsMargins(0, 14, 0, 14)
         row.setSpacing(14)
@@ -1212,6 +1213,17 @@ class SettingsStudio(QDialog):
         self.switch(updates, "update_auto", "Check for updates automatically", AUTO_UPDATE_HINT)
         service.changed.connect(self.sync_updates)
         self.sync_updates()
+
+    def show_updates(self):
+        """Scroll General to the Updates group, title included: where the Settings key's update dot leads."""
+        group = getattr(self, "updates_group", None)
+        scroll = group.parentWidget() if group is not None else None
+        while scroll is not None and not isinstance(scroll, QScrollArea):
+            scroll = scroll.parentWidget()
+        if scroll is None:
+            return
+        # After the page has its size: it may have only just been shown.
+        QTimer.singleShot(0, self, lambda: scroll.ensureWidgetVisible(group, 0, 48))
 
     def sync_updates(self):
         service = self.owner.updates

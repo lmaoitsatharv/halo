@@ -895,6 +895,7 @@ class MainWindow(DesktopBackdrop):
         self.updates = UpdateService(controller, parent=self)
         self.update_prompt = None
         self.update_history = None
+        self._update_dot_shown = ""
         build_main(self, controller)
         # Windows' ordinary frame, kept for the fullscreen room; the workspace lets the wall run to the top.
         self._framed_flags = self.windowFlags()
@@ -1180,8 +1181,14 @@ class MainWindow(DesktopBackdrop):
                 and getattr(self.settings_dialog, "section", "general") == "general"):
             self.reopen()
             self.sync_navigation()
-            return
-        self.open_settings_section("general")
+        else:
+            self.open_settings_section("general")
+        # The first time Settings opens while the key carries the update dot, show what the dot is about.
+        if self.updates.state == "ready" and self.updates.release is not None:
+            version = self.updates.release.version
+            if self._update_dot_shown != version:
+                self._update_dot_shown = version
+                self.settings_dialog.show_updates()
 
     def open_settings_section(self, section="general"):
         if self._immersive_active():
@@ -1515,6 +1522,9 @@ class MainWindow(DesktopBackdrop):
     def _sync_update_action(self):
         self.tray_update.setText(self.updates.action_text())
         self.tray_update.setEnabled(not self.updates.busy())
+        # A red dot on the Settings key for as long as a downloaded, checked update waits to be installed.
+        ready = self.updates.state == "ready" and self.updates.release is not None
+        self.settings_button.set_badge(ready, f"Halo {self.updates.release.version} is ready to install" if ready else "")
 
     def import_lrc(self):
         filename, _ = QFileDialog.getOpenFileName(self, "Import timed lyrics for this song", "", "Timed lyrics (*.lrc *.elrc *.lyricsfile.yaml *.yaml *.yml)")
