@@ -20,7 +20,8 @@ One page played like a five-track playlist, in the app's gallery-wall look: 01 T
 
 - `index.html`, `site.css` and `site.js` are the whole page. It reads and downloads without JavaScript, and follows the device's reduced-motion setting.
 - The glowing edge around the monitor at the top is drawn by the page. Every window, room and mini player image is a real capture of Halo in its visual demo, playing one of five original covers painted in code (rooms at 1600x900, mini players at twice their real size). Nothing is mocked up. The capture scripts are kept with the developer's local test files, not in this repository.
-- When a room or style is added to Halo, capture it the same way, add it to the room list in `index.html` and to `roomAlts` in `site.js`.
+- Motion is transform and opacity only. The edge light turns on the GPU, and song colours fade instead of jumping. Where the browser supports scroll-driven animations, the sections move in 3D as you scroll: the monitor leans back, the window swings out, and the mini players open on hinges. On wide screens the rooms stand in a 3D ring that turns the chosen room to the front.
+- When a room or style is added to Halo, capture it the same way, add it to the room list in `index.html` and to `roomAlts` in `site.js`. The ring builds itself from the room list.
 
 ## Browser check
 

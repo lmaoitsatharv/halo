@@ -12,6 +12,7 @@
   <title>Halo: your screen, lit by the song</title>
   <link rel="icon" type="image/svg+xml" href="assets/halo-mark.svg">
   <link rel="preload" as="image" href="assets/screens/dark-01.webp">
+  <script>document.documentElement.classList.add("js")</script>
   <link rel="stylesheet" href="site.css">
   <script src="site-config.js" defer></script>
   <script src="site.js" defer></script>
@@ -31,6 +32,9 @@
     <symbol id="i-windows" viewBox="0 0 24 24"><path d="M4 5.5 11 4.6v6.6H4zm8.4-1.1L20 3.3v7.9h-7.6zM4 12.8h7v6.6l-7-.9zm8.4 0H20v7.9l-7.6-1.1z"/></symbol>
   </svg>
 
+  <div class="night" aria-hidden="true"></div>
+  <div class="page-halo" aria-hidden="true"></div>
+
   <a class="skip" href="#get">Skip to the download</a>
 
   <header class="top">
@@ -41,7 +45,7 @@
     </a>
     <div class="top-actions">
       <a class="btn btn-quiet" data-repository href="https://github.com/lmaoitsatharv/halo">Source on GitHub<svg class="ic" aria-hidden="true"><use href="#i-out"/></svg></a>
-      <a class="btn btn-ink" data-download href="https://github.com/lmaoitsatharv/halo/releases/latest/download/Halo-Windows-x64.zip"><svg class="ic" aria-hidden="true"><use href="#i-windows"/></svg>Download for Windows</a>
+      <a class="btn btn-raised" data-download href="https://github.com/lmaoitsatharv/halo/releases/latest/download/Halo-Windows-x64.zip"><svg class="ic" aria-hidden="true"><use href="#i-windows"/></svg>Download for Windows</a>
     </div>
   </header>
 
@@ -49,19 +53,20 @@
     <!-- 01 The light -->
     <section class="track track-light" id="light" data-track="1" data-a="#d94c84" data-b="#4c72d9" aria-labelledby="light-title">
       <div class="pool" aria-hidden="true"></div>
-      <div class="label hero-label">
+      <div class="hero-copy">
         <h1 id="light-title">Your screen, lit by the song.</h1>
-        <p class="label-meta">Halo · free for Windows 10 and 11</p>
         <p class="lede">Halo glows around the edges of your screen in the colours of whatever you're playing, puts the lyrics on your desktop, and gives the song a room of its own. It follows Spotify, a browser tab or a music app, with no login.</p>
         <div class="actions">
           <a class="btn btn-ink btn-big" data-download href="https://github.com/lmaoitsatharv/halo/releases/latest/download/Halo-Windows-x64.zip"><svg class="ic" aria-hidden="true"><use href="#i-download"/></svg>Download Halo</a>
           <a class="btn btn-raised btn-big" href="#rooms">See the rooms</a>
         </div>
-        <p class="fine">Portable ZIP · 64&#8209;bit · Updates itself</p>
+        <p class="fine">Free for Windows 10 and 11 · Portable ZIP · 64&#8209;bit · Updates itself</p>
       </div>
 
+      <div class="monitor-stand">
       <figure class="monitor">
-        <div class="bezel">
+        <span class="monitor-glow" aria-hidden="true"></span>
+        <div class="bezel" data-tilt>
           <div class="screen" id="screen">
             <img class="screen-shot is-on" src="assets/screens/dark-01.webp" width="1440" height="784" alt="Halo's Listening page with the Afterglow cover, captured from the app">
             <img class="screen-shot" src="assets/screens/dark-02.webp" width="1440" height="784" alt="" loading="lazy">
@@ -71,81 +76,83 @@
           </div>
         </div>
         <span class="neck" aria-hidden="true"></span><span class="foot" aria-hidden="true"></span>
-        <figcaption>
+        <figcaption class="label print-label">
           <div class="prints" role="group" aria-label="Change the song">
-            <button class="print is-on" type="button" aria-pressed="true" data-print="1" data-a="#d94c84" data-b="#4c72d9"><img src="assets/covers/01.webp" width="480" height="480" alt=""><span class="sr">Afterglow</span></button>
-            <button class="print" type="button" aria-pressed="false" data-print="2" data-a="#2f5fd9" data-b="#f2c14e"><img src="assets/covers/02.webp" width="480" height="480" alt=""><span class="sr">Paper moons</span></button>
-            <button class="print" type="button" aria-pressed="false" data-print="3" data-a="#1dd9d5" data-b="#d9367d"><img src="assets/covers/03.webp" width="480" height="480" alt=""><span class="sr">Low tide</span></button>
+            <button class="print is-on" type="button" aria-pressed="true" data-print="1" data-a="#d94c84" data-b="#4c72d9" style="--p:#d94c84"><img src="assets/covers/01.webp" width="480" height="480" alt=""><span class="sr">Afterglow</span></button>
+            <button class="print" type="button" aria-pressed="false" data-print="2" data-a="#2f5fd9" data-b="#f2c14e" style="--p:#2f5fd9"><img src="assets/covers/02.webp" width="480" height="480" alt=""><span class="sr">Paper moons</span></button>
+            <button class="print" type="button" aria-pressed="false" data-print="3" data-a="#1dd9d5" data-b="#d9367d" style="--p:#1dd9d5"><img src="assets/covers/03.webp" width="480" height="480" alt=""><span class="sr">Low tide</span></button>
           </div>
           <p>Change the song and the light follows. The glow is drawn live by this page, the way Halo draws it around your screen; the window inside is Halo itself.</p>
         </figcaption>
       </figure>
+      </div>
     </section>
 
     <!-- 02 The words -->
     <section class="track track-words" id="words" data-track="2" data-a="#2f5fd9" data-b="#f2c14e" aria-labelledby="words-title">
       <div class="pool" aria-hidden="true"></div>
-      <div class="words-copy">
-        <h2 id="words-title">The words arrive on time.</h2>
+      <header class="track-head">
+        <h2 id="words-title" class="sung">The words arrive on time.</h2>
         <p class="lede">Timed lyrics from LRCLIB follow the song word by word: on Halo's Listening page, floating over your desktop with clicks passing straight through, or across the whole screen.</p>
-        <dl class="facts">
-          <div><dt>Your own lyrics</dt><dd>Import LRC, Enhanced LRC with word timestamps, or Lyricsfile YAML. Halo keeps them, with a timing correction, for each recording.</dd></div>
-          <div><dt>On your desktop</dt><dd>Floating lyrics keep their monitor, position and size, and keep moving while Halo is minimised.</dd></div>
-          <div><dt>Styles</dt><dd>Ship, Fisheye and Visual come with Halo, and more wait in the Modes library.</dd></div>
-        </dl>
-        <p class="honest">Word timing is estimated for line-timed lyrics. An optional setting, off by default, learns it from the sound playing on your PC instead. Word timestamps you supply are used as given.</p>
-      </div>
-      <figure class="window-shot">
-        <img src="assets/screens/light-02.webp" width="1600" height="871" alt="Halo's Listening page on the light wall: the Paper moons cover framed on the left, its museum label, and the lyric line 'Turns the edges into waves' with the sung word lit" loading="lazy">
+      </header>
+      <figure class="window-shot hang">
+        <img class="spill" src="assets/screens/light-02.webp" width="1600" height="871" alt="" aria-hidden="true" loading="lazy">
+        <div class="frame" data-tilt>
+          <img src="assets/screens/light-02.webp" width="1600" height="871" alt="Halo's Listening page on the light wall: the Paper moons cover framed on the left, its museum label, and the lyric line 'Turns the edges into waves' with the sung word lit" loading="lazy">
+        </div>
         <figcaption class="tag">Halo's Listening page, captured from the app in demo mode with an original cover.</figcaption>
       </figure>
+      <dl class="facts">
+        <div><dt>Your own lyrics</dt><dd>Import LRC, Enhanced LRC with word timestamps, or Lyricsfile YAML. Halo keeps them, with a timing correction, for each recording.</dd></div>
+        <div><dt>On your desktop</dt><dd>Floating lyrics keep their monitor, position and size, and keep moving while Halo is minimised.</dd></div>
+        <div><dt>Styles</dt><dd>Ship, Fisheye and Visual come with Halo, and more wait in the Modes library.</dd></div>
+      </dl>
+      <p class="honest">Word timing is estimated for line-timed lyrics. An optional setting, off by default, learns it from the sound playing on your PC instead. Word timestamps you supply are used as given.</p>
     </section>
 
     <!-- 03 The rooms, after hours -->
     <section class="track track-rooms" id="rooms" data-track="3" data-a="#1dd9d5" data-b="#d9367d" data-after aria-labelledby="rooms-title">
-      <div class="rooms-head">
+      <div class="pool" aria-hidden="true"></div>
+      <header class="track-head">
         <h2 id="rooms-title">Give the song a room of its own.</h2>
         <p class="lede">Immersive fills the screen with the song. Eight rooms come with Halo, and Gallery, Runway and Refraction wait in the Modes library. Press F11 to go in and Esc to come back.</p>
+      </header>
+      <div class="room-list" role="group" aria-label="Choose a room">
+        <button type="button" class="room-key is-on" aria-pressed="true" data-room="flow-lyrics" data-name="Flow lyrics" data-text="New. Just the words, on Flow's river of colour poured from your cover: no cover or credits, the lyrics large across the middle.">Flow lyrics<span class="new">New</span></button>
+        <button type="button" class="room-key" aria-pressed="false" data-room="flow" data-name="Flow" data-text="Your cover melts into a slow river of colour that fills the screen and swells with the music.">Flow</button>
+        <button type="button" class="room-key" aria-pressed="false" data-room="vinyl" data-name="Vinyl" data-text="A turntable up close with its sleeve beside it: your cover turns on the label and the tonearm follows the song.">Vinyl</button>
+        <button type="button" class="room-key" aria-pressed="false" data-room="horizon" data-name="Horizon" data-text="A sun in your song's colours sets over still water as the song plays.">Horizon</button>
+        <button type="button" class="room-key" aria-pressed="false" data-room="lyrics" data-name="Lyrics only" data-text="Just the words, with the controls hidden until you move the mouse.">Lyrics only</button>
+        <button type="button" class="room-key" aria-pressed="false" data-room="studio" data-name="Listening room" data-text="Album art and words, in a quiet room of colour.">Listening room</button>
+        <button type="button" class="room-key" aria-pressed="false" data-room="cinema" data-name="Cinema" data-text="A wide stage of light, with the words at its centre.">Cinema</button>
+        <button type="button" class="room-key" aria-pressed="false" data-room="orbit" data-name="Orbit" data-text="A record suspended inside slow, luminous orbits.">Orbit</button>
       </div>
-      <div class="rooms">
-        <div class="room-side">
-          <div class="room-list" role="group" aria-label="Choose a room">
-            <button type="button" class="room-key is-on" aria-pressed="true" data-room="flow-lyrics" data-name="Flow lyrics" data-text="New. Just the words, on Flow's river of colour poured from your cover: no cover or credits, the lyrics large across the middle.">Flow lyrics<span class="new">New</span></button>
-            <button type="button" class="room-key" aria-pressed="false" data-room="flow" data-name="Flow" data-text="Your cover melts into a slow river of colour that fills the screen and swells with the music.">Flow</button>
-            <button type="button" class="room-key" aria-pressed="false" data-room="vinyl" data-name="Vinyl" data-text="A turntable up close with its sleeve beside it: your cover turns on the label and the tonearm follows the song.">Vinyl</button>
-            <button type="button" class="room-key" aria-pressed="false" data-room="horizon" data-name="Horizon" data-text="A sun in your song's colours sets over still water as the song plays.">Horizon</button>
-            <button type="button" class="room-key" aria-pressed="false" data-room="lyrics" data-name="Lyrics only" data-text="Just the words, with the controls hidden until you move the mouse.">Lyrics only</button>
-            <button type="button" class="room-key" aria-pressed="false" data-room="studio" data-name="Listening room" data-text="Album art and words, in a quiet room of colour.">Listening room</button>
-            <button type="button" class="room-key" aria-pressed="false" data-room="cinema" data-name="Cinema" data-text="A wide stage of light, with the words at its centre.">Cinema</button>
-            <button type="button" class="room-key" aria-pressed="false" data-room="orbit" data-name="Orbit" data-text="A record suspended inside slow, luminous orbits.">Orbit</button>
-          </div>
-          <p class="label label-dark room-label" aria-live="polite">
-            <strong id="room-name">Flow lyrics</strong>
-            <span id="room-text">New. Just the words, on Flow's river of colour poured from your cover: no cover or credits, the lyrics large across the middle.</span>
-          </p>
+      <figure class="room-view hang">
+        <img class="spill is-on" id="room-spill" src="assets/rooms/flow-lyrics.webp" width="1600" height="900" alt="" aria-hidden="true" loading="lazy">
+        <div class="room-frame" data-tilt>
+          <img id="room-img" class="is-on" src="assets/rooms/flow-lyrics.webp" width="1600" height="900" alt="The Flow lyrics room: a river of magenta and teal light with the lyric 'you' large in the middle" loading="lazy">
         </div>
-        <figure class="room-view">
-          <div class="room-frame">
-            <img id="room-img" src="assets/rooms/flow-lyrics.webp" width="1600" height="900" alt="The Flow lyrics room: a river of magenta and teal light with the lyric 'you' large in the middle" loading="lazy">
-          </div>
-        </figure>
-      </div>
+        <figcaption class="room-label" aria-live="polite">
+          <strong id="room-name">Flow lyrics</strong>
+          <span id="room-text">New. Just the words, on Flow's river of colour poured from your cover: no cover or credits, the lyrics large across the middle.</span>
+        </figcaption>
+      </figure>
       <p class="tag tag-dark">Every room here is captured from Halo in demo mode with an original cover, controls hidden.</p>
     </section>
 
     <!-- 04 The mini player -->
     <section class="track track-mini" id="mini" data-track="4" data-a="#3f65d9" data-b="#fccf66" aria-labelledby="mini-title">
       <div class="pool" aria-hidden="true"></div>
-      <div class="mini-copy">
+      <header class="track-head">
         <h2 id="mini-title">Small enough to stay on top.</h2>
         <p class="lede">The mini player keeps the song, the line being sung and playback above your other windows. Right-click it to switch styles, or press Ctrl+Shift+M.</p>
-      </div>
+      </header>
       <ul class="shelf" aria-label="Mini player styles">
-        <li style="--w:384px"><img src="assets/mini/case.webp" width="960" height="340" alt="Case: a lit dark case with the framed cover, title and the line being sung" loading="lazy"><span>Case</span></li>
-        <li style="--w:400px"><img src="assets/mini/notch.webp" width="1000" height="840" alt="Notch: a tall card with Halo's mark, a clock tab, the cover with three lyric lines, a seek bar and keys" loading="lazy"><span>Notch</span></li>
-        <li style="--w:248px"><img src="assets/mini/disc.webp" width="620" height="770" alt="Disc: the cover as a record that turns while the song plays" loading="lazy"><span>Disc</span></li>
-        <li style="--w:264px"><img src="assets/mini/poster.webp" width="660" height="750" alt="Poster: the cover edge to edge with the lyric lettered over it" loading="lazy"><span>Poster</span></li>
-        <li style="--w:352px"><img src="assets/mini/capsule.webp" width="880" height="220" alt="Capsule: a slim pill with a round cover ringed by progress" loading="lazy"><span>Capsule</span></li>
+        <li class="hang" style="--w:248px"><img src="assets/mini/disc.webp" width="620" height="770" alt="Disc: the cover as a record that turns while the song plays" loading="lazy"><span>Disc</span></li>
+        <li class="hang" style="--w:400px"><img src="assets/mini/notch.webp" width="1000" height="840" alt="Notch: a tall card with Halo's mark, a clock tab, the cover with three lyric lines, a seek bar and keys" loading="lazy"><span>Notch</span></li>
+        <li class="hang" style="--w:264px"><img src="assets/mini/poster.webp" width="660" height="750" alt="Poster: the cover edge to edge with the lyric lettered over it" loading="lazy"><span>Poster</span></li>
+        <li class="hang" style="--w:384px"><img src="assets/mini/case.webp" width="960" height="340" alt="Case: a lit dark case with the framed cover, title and the line being sung" loading="lazy"><span>Case</span></li>
+        <li class="hang" style="--w:352px"><img src="assets/mini/capsule.webp" width="880" height="220" alt="Capsule: a slim pill with a round cover ringed by progress" loading="lazy"><span>Capsule</span></li>
       </ul>
       <p class="tag">Shown at their real size at 100% display scaling, captured from Halo in demo mode with an original cover.</p>
     </section>
@@ -158,7 +165,7 @@
           <h2 id="get-title">Take Halo home.</h2>
           <p>Free, for Windows 10 (version 1809 or later) and Windows 11, 64&#8209;bit. A portable ZIP: nothing to install.</p>
         </div>
-        <a class="key-download" data-download href="https://github.com/lmaoitsatharv/halo/releases/latest/download/Halo-Windows-x64.zip"><svg class="ic" aria-hidden="true"><use href="#i-download"/></svg><span>Download Halo for Windows<small>Halo-Windows-x64.zip · latest release</small></span></a>
+        <span class="key-ring"><span class="ring" aria-hidden="true"></span><span class="ring ring-glow" aria-hidden="true"></span><a class="key-download" data-download href="https://github.com/lmaoitsatharv/halo/releases/latest/download/Halo-Windows-x64.zip"><svg class="ic" aria-hidden="true"><use href="#i-download"/></svg><span>Download Halo for Windows<small>Halo-Windows-x64.zip · latest release</small></span></a></span>
         <ol class="steps">
           <li>Download the ZIP.</li>
           <li>Right-click it and choose Extract All.</li>
