@@ -3,122 +3,227 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#ffd42a">
-  <meta name="description" content="Meet Halo, a native Windows music companion. Add screen-edge light, animated lyrics and immersive scenes to the music you play in Spotify, a browser or any player. No login or API key.">
-  <meta property="og:title" content="Halo — Let your music fill the screen.">
-  <meta property="og:description" content="A little atmosphere for your music—light, motion and words that follow the song.">
+  <meta name="theme-color" content="#e7ece6">
+  <meta name="description" content="Halo is a free Windows companion for the music you play: light around the edges of your screen in the song's colours, timed lyrics on your desktop, and full-screen rooms for the song. Works with Spotify, browser tabs and music apps. No login.">
+  <meta property="og:title" content="Halo: your screen, lit by the song">
+  <meta property="og:description" content="Light around your screen in the song's colours, lyrics on your desktop, and rooms for the song. Free for Windows.">
   <meta property="og:type" content="website">
-  <title>Halo — Let your music fill the screen.</title>
+  <meta property="og:image" content="assets/rooms/flow-lyrics.webp">
+  <title>Halo: your screen, lit by the song</title>
   <link rel="icon" type="image/svg+xml" href="assets/halo-mark.svg">
-  <link rel="stylesheet" href="styles.css">
-  <link rel="stylesheet" href="motion.css">
-  <link rel="stylesheet" href="pop.css">
-  <link rel="stylesheet" href="world.css">
+  <link rel="preload" as="image" href="assets/screens/dark-01.webp">
+  <link rel="stylesheet" href="site.css">
   <script src="site-config.js" defer></script>
-  <script src="app.js" defer></script>
-  <script src="motion.js" defer></script>
-  <script src="world.js" defer></script>
-  <script src="music3d.js" defer></script>
+  <script src="site.js" defer></script>
   <script>
     window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
   </script>
   <script src="/_vercel/insights/script.js" defer></script>
 </head>
-<body>
-  <canvas class="world-canvas" id="world-canvas" aria-hidden="true"></canvas>
-  <div class="world-cursor" id="world-cursor" aria-hidden="true"><span>↗</span></div>
-  <div class="scroll-meter" aria-hidden="true"><i></i></div>
-  <svg class="icon-library" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
-    <symbol id="icon-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></symbol>
-    <symbol id="icon-external" viewBox="0 0 24 24"><path d="M7 17 17 7M7 7h10v10"/></symbol>
-    <symbol id="icon-github" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 .9a11.1 11.1 0 0 0-3.5 21.6c.6.1.8-.3.8-.5v-2.1c-3.4.7-4.1-1.5-4.1-1.5-.6-1.4-1.4-1.7-1.4-1.7-1.1-.8.1-.8.1-.8 1.2.1 1.8 1.2 1.8 1.2 1.1 1.9 2.8 1.3 3.6 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-6A4.7 4.7 0 0 1 5.8 7c-.1-.3-.5-1.6.1-3.4 0 0 1-.3 3.4 1.3a11.9 11.9 0 0 1 6.2 0C17.8 3.3 18.8 3.6 18.8 3.6c.6 1.8.2 3.1.1 3.4a4.7 4.7 0 0 1 1.2 3.3c0 4.7-2.8 5.7-5.5 6 .4.4.8 1.1.8 2.2V22c0 .3.2.6.8.5A11.1 11.1 0 0 0 12 .9Z"/></symbol>
-    <symbol id="icon-windows" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="m2 4 9-1.2v8.3H2zm10.2-1.4L22 1.2v9.9h-9.8zM2 12.3h9v8.3L2 19.4zm10.2 0H22v10l-9.8-1.5z"/></symbol>
-    <symbol id="icon-play" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="m8 5 11 7-11 7z"/></symbol>
-    <symbol id="icon-pause" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M7 5h4v14H7zm6 0h4v14h-4z"/></symbol>
-    <symbol id="icon-skip" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="m5 5 11 7-11 7zm12 0h2v14h-2z"/></symbol>
-    <symbol id="icon-sound" viewBox="0 0 24 24"><path d="M3 10h4l5-4v12l-5-4H3zm13-1 5 6m0-6-5 6"/></symbol>
-    <symbol id="icon-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4.2 4.2l2.1 2.1m11.4 11.4 2.1 2.1m0-15.6-2.1 2.1M6.3 17.7l-2.1 2.1"/></symbol>
-    <symbol id="icon-expand" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/></symbol>
+<body data-track="1">
+  <svg class="icons" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="i-prev" viewBox="0 0 24 24"><path d="M6.5 5v14M18 5.8v12.4a.6.6 0 0 1-.9.5L8.6 12.5a.6.6 0 0 1 0-1l8.5-6.2a.6.6 0 0 1 .9.5Z"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><path d="M17.5 5v14M6 5.8v12.4a.6.6 0 0 0 .9.5l8.5-6.2a.6.6 0 0 0 0-1L6.9 5.3a.6.6 0 0 0-.9.5Z"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M7.5 5.6v12.8a.8.8 0 0 0 1.2.7l10.1-6.4a.8.8 0 0 0 0-1.4L8.7 4.9a.8.8 0 0 0-1.2.7Z"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19.5h14"/></symbol>
+    <symbol id="i-out" viewBox="0 0 24 24"><path d="M14 5h5v5m0-5-8 8M18 14v4.2a.8.8 0 0 1-.8.8H5.8a.8.8 0 0 1-.8-.8V6.8a.8.8 0 0 1 .8-.8H10"/></symbol>
+    <symbol id="i-windows" viewBox="0 0 24 24"><path d="M4 5.5 11 4.6v6.6H4zm8.4-1.1L20 3.3v7.9h-7.6zM4 12.8h7v6.6l-7-.9zm8.4 0H20v7.9l-7.6-1.1z"/></symbol>
   </svg>
-  <a class="skip-link" href="#main">Skip to content</a>
-  <div class="announcement" aria-label="Halo at a glance"><span>MADE FOR WINDOWS <b>✦</b> SPOTIFY, BROWSERS OR ANY PLAYER <b>✦</b> NO LOGIN NEEDED <b>✦</b> UPDATES ITSELF <b>✦</b> A LITTLE ATMOSPHERE FOR YOUR MUSIC <b>✦</b></span></div>
-  <header class="site-header wrap">
-    <a class="wordmark" href="#" aria-label="Halo home"><span class="halo-logo" aria-hidden="true"></span>halo<span class="logo-period">.</span></a>
-    <nav aria-label="Main navigation"><a href="#light">Light</a><a href="#lyrics">Lyrics</a><a href="#scenes">Scenes</a><a href="#details">The details</a></nav>
-    <a class="nav-repo" data-repository href="#repository"><span>Meet Halo</span><svg class="icon"><use href="#icon-external"/></svg></a>
+
+  <a class="skip" href="#get">Skip to the download</a>
+
+  <header class="top">
+    <a class="brand" href="#" aria-label="Halo, back to the top">
+      <svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><path class="mark-ring" d="M45.9 21.4A17 17 0 1 0 49 32"/><path class="mark-inner" d="M24.5 31.5a7.5 7.5 0 0 0 15 0"/></svg>
+      <span class="wordmark">halo</span>
+      <span class="brand-line">Your listening space</span>
+    </a>
+    <div class="top-actions">
+      <a class="btn btn-quiet" data-repository href="https://github.com/lmaoitsatharv/halo">Source on GitHub<svg class="ic" aria-hidden="true"><use href="#i-out"/></svg></a>
+      <a class="btn btn-ink" data-download href="https://github.com/lmaoitsatharv/halo/releases/latest/download/Halo-Windows-x64.zip"><svg class="ic" aria-hidden="true"><use href="#i-windows"/></svg>Download for Windows</a>
+    </div>
   </header>
+
   <main id="main">
-    <section class="hero wrap" aria-labelledby="hero-heading">
-      <div class="hero-copy">
-        <p class="eyebrow"><span class="status-dot"></span>MEET YOUR MUSIC’S NEW PLUS-ONE</p>
-        <h1 id="hero-heading">Good music.<br>Great light.<br><span>All the feels.</span></h1>
-        <p class="hero-description">Meet Halo. Screen-edge glow, floating lyrics and fullscreen scenes for the music you play. Make a little room for the song.</p>
-        <div class="hero-actions"><a class="button button-primary" data-repository data-download href="#repository"><svg class="icon"><use href="#icon-windows"/></svg><span data-repository-label>Explore Halo</span><svg class="icon"><use href="#icon-external"/></svg></a><a class="text-link" href="#light">Try the light show <span aria-hidden="true">↓</span></a></div>
-        <p class="repo-pending" data-repository-pending>GitHub link coming soon.</p>
-        <p class="hero-footnote"><svg class="icon"><use href="#icon-windows"/></svg>Windows 10 (1809+) or 11, x64 <span class="small-divider"></span> Spotify, browsers or any player <span class="small-divider"></span> <a href="#download-notes">Before you download ↓</a></p>
+    <!-- 01 The light -->
+    <section class="track track-light" id="light" data-track="1" data-a="#d94c84" data-b="#4c72d9" aria-labelledby="light-title">
+      <div class="pool" aria-hidden="true"></div>
+      <div class="label hero-label">
+        <h1 id="light-title">Your screen, lit by the song.</h1>
+        <p class="label-meta">Halo · free for Windows 10 and 11</p>
+        <p class="lede">Halo glows around the edges of your screen in the colours of whatever you're playing, puts the lyrics on your desktop, and gives the song a room of its own. It follows Spotify, a browser tab or a music app, with no login.</p>
+        <div class="actions">
+          <a class="btn btn-ink btn-big" data-download href="https://github.com/lmaoitsatharv/halo/releases/latest/download/Halo-Windows-x64.zip"><svg class="ic" aria-hidden="true"><use href="#i-download"/></svg>Download Halo</a>
+          <a class="btn btn-raised btn-big" href="#rooms">See the rooms</a>
+        </div>
+        <p class="fine">Portable ZIP · 64&#8209;bit · Updates itself</p>
       </div>
-      <div class="hero-installation" id="hero-installation" tabindex="0" aria-label="Interactive 3D light installation. Drag or use arrow keys to rotate. Press Home to recenter.">
-        <canvas class="light-sculpture" id="hero-light-canvas" aria-hidden="true"></canvas>
-        <div class="sculpture-fallback" aria-hidden="true"><i></i><i></i><i></i></div>
-        <div class="ambient-field" aria-hidden="true"></div>
-        <div class="orbital-line" aria-hidden="true"></div>
-        <div class="installation-scene" id="installation-scene">
-          <div class="screen-cast" aria-hidden="true"></div>
-          <div class="floating-screen">
-            <div class="screen-rim" aria-hidden="true"></div>
-            <div class="screen-inside">
-              <div class="illustration-toolbar"><span class="mini-brand"><span class="mini-halo"></span>halo</span><span>A space for the song</span><span class="window-dots" aria-hidden="true">− &nbsp; □ &nbsp; ×</span></div>
-              <div class="desktop-atmosphere" aria-hidden="true"></div>
-              <span class="screen-coordinate" aria-hidden="true">51° 30′ N &nbsp; / &nbsp; AFTER HOURS</span>
-              <div class="hero-album"><img src="assets/afterglow-pop.svg" alt="Original Afterglow album illustration with a yellow record, cobalt rings and a pink wave" width="600" height="600"><div class="album-caption">AFTERGLOW <span>01 / ORIGINAL DEMO</span></div></div>
-              <div class="hero-lyrics" aria-label="Original demo lyrics"><span class="lyric-previous" id="hero-previous">Leave the day behind</span><span class="lyric-current" id="hero-current">The room turns<br>to <em>gold.</em></span><span class="lyric-next" id="hero-next">Stay a little longer</span></div>
-              <div class="demo-player"><div class="demo-track"><span class="equalizer" aria-hidden="true"><i></i><i></i><i></i><i></i></span><div><strong>Afterglow</strong><span>A Halo visual demo</span></div></div><button class="round-button hero-play" id="hero-play" aria-label="Pause visual demo" aria-pressed="false"><svg class="icon"><use href="#icon-pause"/></svg></button><span class="demo-time" id="demo-time">0:12</span><div class="demo-progress" aria-hidden="true"><span id="demo-progress"></span></div><span class="demo-duration">1:00</span></div>
-            </div>
+
+      <figure class="monitor">
+        <div class="bezel">
+          <div class="screen" id="screen">
+            <img class="screen-shot is-on" src="assets/screens/dark-01.webp" width="1440" height="784" alt="Halo's Listening page with the Afterglow cover, captured from the app">
+            <img class="screen-shot" src="assets/screens/dark-02.webp" width="1440" height="784" alt="" loading="lazy">
+            <img class="screen-shot" src="assets/screens/dark-03.webp" width="1440" height="784" alt="" loading="lazy">
+            <span class="edge edge-wash" aria-hidden="true"></span>
+            <span class="edge edge-line" aria-hidden="true"></span>
           </div>
-          <span class="floating-label label-light"><span></span>Made for Windows ✦</span>
-          <span class="floating-label label-words"><span></span>No login. Just play.</span>
         </div>
-        <div class="hero-scene-caption"><div class="installation-instructions"><span><span class="caption-dot"></span>CONCEPT ILLUSTRATION</span><span class="drag-instruction">Drag to turn · arrow keys work too</span></div><div class="installation-controls"><button class="recenter-button" id="recenter-installation" aria-label="Recenter the 3D light installation">Recenter <span aria-hidden="true">↺</span></button><button class="motion-toggle" id="motion-toggle" aria-pressed="false"><svg class="icon"><use href="#icon-pause"/></svg><span>Pause motion</span></button></div></div>
+        <span class="neck" aria-hidden="true"></span><span class="foot" aria-hidden="true"></span>
+        <figcaption>
+          <div class="prints" role="group" aria-label="Change the song">
+            <button class="print is-on" type="button" aria-pressed="true" data-print="1" data-a="#d94c84" data-b="#4c72d9"><img src="assets/covers/01.webp" width="480" height="480" alt=""><span class="sr">Afterglow</span></button>
+            <button class="print" type="button" aria-pressed="false" data-print="2" data-a="#2f5fd9" data-b="#f2c14e"><img src="assets/covers/02.webp" width="480" height="480" alt=""><span class="sr">Paper moons</span></button>
+            <button class="print" type="button" aria-pressed="false" data-print="3" data-a="#1dd9d5" data-b="#d9367d"><img src="assets/covers/03.webp" width="480" height="480" alt=""><span class="sr">Low tide</span></button>
+          </div>
+          <p>Change the song and the light follows. The glow is drawn live by this page, the way Halo draws it around your screen; the window inside is Halo itself.</p>
+        </figcaption>
+      </figure>
+    </section>
+
+    <!-- 02 The words -->
+    <section class="track track-words" id="words" data-track="2" data-a="#2f5fd9" data-b="#f2c14e" aria-labelledby="words-title">
+      <div class="pool" aria-hidden="true"></div>
+      <div class="words-copy">
+        <h2 id="words-title">The words arrive on time.</h2>
+        <p class="lede">Timed lyrics from LRCLIB follow the song word by word: on Halo's Listening page, floating over your desktop with clicks passing straight through, or across the whole screen.</p>
+        <dl class="facts">
+          <div><dt>Your own lyrics</dt><dd>Import LRC, Enhanced LRC with word timestamps, or Lyricsfile YAML. Halo keeps them, with a timing correction, for each recording.</dd></div>
+          <div><dt>On your desktop</dt><dd>Floating lyrics keep their monitor, position and size, and keep moving while Halo is minimised.</dd></div>
+          <div><dt>Styles</dt><dd>Ship, Fisheye and Visual come with Halo, and more wait in the Modes library.</dd></div>
+        </dl>
+        <p class="honest">Word timing is estimated for line-timed lyrics. An optional setting, off by default, learns it from the sound playing on your PC instead. Word timestamps you supply are used as given.</p>
+      </div>
+      <figure class="window-shot">
+        <img src="assets/screens/light-02.webp" width="1600" height="871" alt="Halo's Listening page on the light wall: the Paper moons cover framed on the left, its museum label, and the lyric line 'Turns the edges into waves' with the sung word lit" loading="lazy">
+        <figcaption class="tag">Halo's Listening page, captured from the app in demo mode with an original cover.</figcaption>
+      </figure>
+    </section>
+
+    <!-- 03 The rooms, after hours -->
+    <section class="track track-rooms" id="rooms" data-track="3" data-a="#1dd9d5" data-b="#d9367d" data-after aria-labelledby="rooms-title">
+      <div class="rooms-head">
+        <h2 id="rooms-title">Give the song a room of its own.</h2>
+        <p class="lede">Immersive fills the screen with the song. Eight rooms come with Halo, and Gallery, Runway and Refraction wait in the Modes library. Press F11 to go in and Esc to come back.</p>
+      </div>
+      <div class="rooms">
+        <div class="room-side">
+          <div class="room-list" role="group" aria-label="Choose a room">
+            <button type="button" class="room-key is-on" aria-pressed="true" data-room="flow-lyrics" data-name="Flow lyrics" data-text="New. Just the words, on Flow's river of colour poured from your cover: no cover or credits, the lyrics large across the middle.">Flow lyrics<span class="new">New</span></button>
+            <button type="button" class="room-key" aria-pressed="false" data-room="flow" data-name="Flow" data-text="Your cover melts into a slow river of colour that fills the screen and swells with the music.">Flow</button>
+            <button type="button" class="room-key" aria-pressed="false" data-room="vinyl" data-name="Vinyl" data-text="A turntable up close with its sleeve beside it: your cover turns on the label and the tonearm follows the song.">Vinyl</button>
+            <button type="button" class="room-key" aria-pressed="false" data-room="horizon" data-name="Horizon" data-text="A sun in your song's colours sets over still water as the song plays.">Horizon</button>
+            <button type="button" class="room-key" aria-pressed="false" data-room="lyrics" data-name="Lyrics only" data-text="Just the words, with the controls hidden until you move the mouse.">Lyrics only</button>
+            <button type="button" class="room-key" aria-pressed="false" data-room="studio" data-name="Listening room" data-text="Album art and words, in a quiet room of colour.">Listening room</button>
+            <button type="button" class="room-key" aria-pressed="false" data-room="cinema" data-name="Cinema" data-text="A wide stage of light, with the words at its centre.">Cinema</button>
+            <button type="button" class="room-key" aria-pressed="false" data-room="orbit" data-name="Orbit" data-text="A record suspended inside slow, luminous orbits.">Orbit</button>
+          </div>
+          <p class="label label-dark room-label" aria-live="polite">
+            <strong id="room-name">Flow lyrics</strong>
+            <span id="room-text">New. Just the words, on Flow's river of colour poured from your cover: no cover or credits, the lyrics large across the middle.</span>
+          </p>
+        </div>
+        <figure class="room-view">
+          <div class="room-frame">
+            <img id="room-img" src="assets/rooms/flow-lyrics.webp" width="1600" height="900" alt="The Flow lyrics room: a river of magenta and teal light with the lyric 'you' large in the middle" loading="lazy">
+          </div>
+        </figure>
+      </div>
+      <p class="tag tag-dark">Every room here is captured from Halo in demo mode with an original cover, controls hidden.</p>
+    </section>
+
+    <!-- 04 The mini player -->
+    <section class="track track-mini" id="mini" data-track="4" data-a="#3f65d9" data-b="#fccf66" aria-labelledby="mini-title">
+      <div class="pool" aria-hidden="true"></div>
+      <div class="mini-copy">
+        <h2 id="mini-title">Small enough to stay on top.</h2>
+        <p class="lede">The mini player keeps the song, the line being sung and playback above your other windows. Right-click it to switch styles, or press Ctrl+Shift+M.</p>
+      </div>
+      <ul class="shelf" aria-label="Mini player styles">
+        <li style="--w:384px"><img src="assets/mini/case.webp" width="960" height="340" alt="Case: a lit dark case with the framed cover, title and the line being sung" loading="lazy"><span>Case</span></li>
+        <li style="--w:400px"><img src="assets/mini/notch.webp" width="1000" height="840" alt="Notch: a tall card with Halo's mark, a clock tab, the cover with three lyric lines, a seek bar and keys" loading="lazy"><span>Notch</span></li>
+        <li style="--w:248px"><img src="assets/mini/disc.webp" width="620" height="770" alt="Disc: the cover as a record that turns while the song plays" loading="lazy"><span>Disc</span></li>
+        <li style="--w:264px"><img src="assets/mini/poster.webp" width="660" height="750" alt="Poster: the cover edge to edge with the lyric lettered over it" loading="lazy"><span>Poster</span></li>
+        <li style="--w:352px"><img src="assets/mini/capsule.webp" width="880" height="220" alt="Capsule: a slim pill with a round cover ringed by progress" loading="lazy"><span>Capsule</span></li>
+      </ul>
+      <p class="tag">Shown at their real size at 100% display scaling, captured from Halo in demo mode with an original cover.</p>
+    </section>
+
+    <!-- 05 Encore: get Halo -->
+    <section class="track track-get" id="get" data-track="5" data-a="#f2c14e" data-b="#60d9b1" aria-labelledby="get-title">
+      <div class="pool" aria-hidden="true"></div>
+      <div class="get-panel">
+        <div class="get-copy">
+          <h2 id="get-title">Take Halo home.</h2>
+          <p>Free, for Windows 10 (version 1809 or later) and Windows 11, 64&#8209;bit. A portable ZIP: nothing to install.</p>
+        </div>
+        <a class="key-download" data-download href="https://github.com/lmaoitsatharv/halo/releases/latest/download/Halo-Windows-x64.zip"><svg class="ic" aria-hidden="true"><use href="#i-download"/></svg><span>Download Halo for Windows<small>Halo-Windows-x64.zip · latest release</small></span></a>
+        <ol class="steps">
+          <li>Download the ZIP.</li>
+          <li>Right-click it and choose Extract All.</li>
+          <li>Open the Halo folder and run Halo.exe.</li>
+        </ol>
+        <p class="get-links"><a data-checksums href="https://github.com/lmaoitsatharv/halo/releases/latest/download/SHA256SUMS.txt">SHA256SUMS.txt</a><a data-releases href="https://github.com/lmaoitsatharv/halo/releases">All releases</a><a data-repository href="https://github.com/lmaoitsatharv/halo">Source on GitHub</a></p>
+      </div>
+
+      <div class="notes">
+        <div class="label notes-label">
+          <h3>Before you download</h3>
+          <ul>
+            <li><strong>Unsigned build.</strong> Windows SmartScreen or Defender may show a publisher warning. You can compare your download with SHA256SUMS.txt.</li>
+            <li><strong>Keep the folder together.</strong> Extract the whole ZIP and run Halo.exe from the Halo folder, next to <code>_internal</code>. Halo.exe on its own won't work.</li>
+            <li><strong>Updates itself.</strong> From 0.7.0 on, Halo downloads new versions in the background, checks them against the release's SHA-256 checksums and asks before installing. Coming from 0.6.0 or earlier? Download once by hand.</li>
+            <li><strong>Early build.</strong> Tested so far only on the developer's own PC.</li>
+            <li><strong>How it hears your music.</strong> Halo reads the song, cover and position from Windows' media controls. No Spotify login or API key. Lyrics come from LRCLIB; missing covers can be looked up on MusicBrainz and Cover Art Archive.</li>
+          </ul>
+        </div>
+
+        <div class="faq">
+          <h3>Good to know</h3>
+          <details><summary>Which music players work with Halo?</summary><p>Any player that appears in Windows' media controls: the Spotify app, a browser tab (Spotify or Apple Music on the web, YouTube, YouTube Music) or a music app. If two play at once, it stays on the one it shows. So far it has been tried with the Spotify app and Apple Music in Brave.</p></details>
+          <details><summary>How are the lyrics synchronised?</summary><p>Halo gets timed lyrics from LRCLIB, or you can import LRC, Enhanced LRC (with word timestamps) or Lyricsfile YAML. Word timing is estimated for line-timed sources. An optional setting, off by default, can learn word times from the sound playing on this PC. You can move lyrics earlier or later for each song. Spotify's public API does not provide Halo's lyrics.</p></details>
+          <details><summary>Does Music sync detect the beat?</summary><p>Music sync responds to the loudness of your PC's sound output, including sound from other apps on that device. It doesn't detect exact beats or tempo.</p></details>
+          <details><summary>What happens to imported lyrics?</summary><p>Imports and timing corrections are saved on your PC for that recording, so they stay after the song changes or Halo restarts. Use automatic lyrics again returns to LRCLIB.</p></details>
+          <details><summary>Does Halo update itself?</summary><p>From version 0.7.0, yes. Halo checks this project's GitHub releases when it starts and every six hours, downloads a new version in the background, checks it against the release's SHA-256 checksums and asks before installing. If the new version doesn't start, the old one comes back. You can turn the checks off in Settings.</p></details>
+          <details><summary>Can I try it without a player?</summary><p>Halo includes a visual demo with original timed words. It previews the lighting, lyric styles and rooms without playing audio. The windows, rooms and mini players on this page were captured from that demo with original covers; the glowing screen at the top is drawn by the page.</p></details>
+          <details><summary>Can I keep the movement gentle?</summary><p>Halo has Reduce motion, and slow Idle and stationary Still lighting. This page follows your device's reduced-motion setting, and the play key at the bottom pauses its motion.</p></details>
+        </div>
+      </div>
+
+      <div class="label planned">
+        <h3>Planned, not available today</h3>
+        <ul>
+          <li>Choosing which player Halo follows when several are playing.</li>
+          <li>Ambient or audio-reactive light without an active player.</li>
+        </ul>
       </div>
     </section>
-
-    <div class="intro-band wrap"><span class="eyebrow">A LITTLE MORE THAN<br>BACKGROUND MUSIC.</span><p>Your favourite songs.<br><span>A whole new kind of company.</span></p><span class="intro-asterisk" aria-hidden="true">✳</span></div>
-
-    <section class="light-section section wrap" id="light" aria-labelledby="light-heading">
-      <div class="section-heading"><p class="section-index"><span>01</span> PICK YOUR GLOW</p><h2 id="light-heading">A little light.<br><em>A lot of feeling.</em></h2><p>Album colour, spilling into your space. Five effects, softly blended corners, and just the right amount of movement. Go on, pick one.</p></div>
-      <div class="light-experience">
-        <div class="effect-stage" id="effect-stage" data-effect="aura" data-mode="flow">
-          <div class="effect-halo" aria-hidden="true"></div><div class="effect-core"><span class="stage-corner">LIVE ILLUSTRATION</span><div class="effect-center"><svg class="effect-symbol" aria-hidden="true"><use href="#icon-sun"/></svg><strong id="effect-name">Aura</strong><p id="effect-description">A quiet wash of album-colour light.</p></div><span class="stage-footer">THE SCREEN ENDS. THE ATMOSPHERE DOESN’T.</span></div>
-        </div>
-        <div class="effect-picker" role="group" aria-label="Preview a halo effect"><button class="effect-choice active" data-effect="aura" aria-pressed="true"><span class="effect-mini mini-aura"></span>Aura</button><button class="effect-choice" data-effect="orbit" aria-pressed="false"><span class="effect-mini mini-orbit"></span>Orbit</button><button class="effect-choice" data-effect="wave" aria-pressed="false"><span class="effect-mini mini-wave"></span>Wave</button><button class="effect-choice" data-effect="pulse" aria-pressed="false"><span class="effect-mini mini-pulse"></span>Pulse</button><button class="effect-choice" data-effect="prism" aria-pressed="false"><span class="effect-mini mini-prism"></span>Prism</button></div>
-        <div class="light-controls"><div class="palette-controls"><span class="control-label">PALETTE</span><button id="palette-toggle" class="palette-button" aria-pressed="false"><span class="palette-swatches"><i></i><i></i></span><span id="palette-label">Album colours</span><span aria-hidden="true">⇄</span></button><div class="custom-colours" id="custom-colours" hidden><label>Colour 1<input type="color" id="colour-primary" value="#2450e8"></label><label>Colour 2<input type="color" id="colour-secondary" value="#f47b9b"></label></div></div><label class="intensity-control"><span class="control-label">INTENSITY <output id="intensity-output" for="intensity">70%</output></span><input id="intensity" type="range" min="20" max="100" value="70"></label><div class="flow-controls"><span class="control-label">MOTION</span><div class="mode-picker" role="group" aria-label="Lighting animation mode"><button class="active" data-mode="flow" aria-pressed="true">Flow</button><button data-mode="sync" aria-pressed="false">Music sync</button><button data-mode="idle" aria-pressed="false">Idle</button><button data-mode="still" aria-pressed="false">Still</button></div></div></div>
-        <p class="demo-disclaimer" id="light-demo-note"><span class="tiny-dot"></span>Interactive illustration. In Halo, Music sync follows system output loudness, not exact beats.</p>
-      </div>
-      <div class="fine-tuning"><div><span class="fine-label">MAKE IT YOURS</span><h3>From a whisper <br>to a wash of colour.</h3></div><p>Choose colours from the album artwork or build your own two-colour palette. Tune each colour’s brightness and share, rim thickness, glow spread, opacity, intensity and motion speed. Album changes melt smoothly into the next palette. Reduced motion keeps things calm.</p></div>
-    </section>
-
-    <section class="lyrics-section section" id="lyrics" aria-labelledby="lyrics-heading"><div class="wrap lyrics-layout">
-      <div class="lyric-experience"><div class="lyric-stage" id="lyric-stage" data-style="ship"><div class="lyric-stage-top"><span class="tiny-dot"></span>ORIGINAL TIMED TEXT<span>FLOATING LYRICS</span></div><div class="lyric-colour-strip" aria-hidden="true"></div><div class="lyric-symbol" aria-hidden="true"><svg viewBox="0 0 100 100"><path d="M50 5v90M5 50h90M18 18l64 64M18 82l64-64"/></svg></div><div class="lyric-demo-lines"><span class="demo-line before" id="lyric-line-before">Leave the day behind</span><div class="demo-line current" id="lyric-line-current"><span>The</span> <span>room</span> <span>turns</span> <span>to</span> <span>gold.</span></div><span class="demo-line after" id="lyric-line-after">Stay a little longer</span></div><div class="lyric-stage-bottom"><span>LINE SYNCED. WORDS IN MOTION.</span><button class="lyric-demo-play" id="lyric-play" aria-label="Pause lyric illustration" aria-pressed="false"><svg class="icon"><use href="#icon-pause"/></svg></button></div></div><div class="lyric-picker" role="group" aria-label="Preview a lyric style"><button class="active" data-style="ship" aria-pressed="true">Ship</button><button data-style="fisheye-visual" aria-pressed="false">Fisheye</button><button data-style="visual" aria-pressed="false">Visual</button></div><p class="lyric-style-note" id="lyric-style-note">Smooth whole-line scrolling, with fine illustrations.</p></div>
-      <div class="lyrics-copy"><p class="section-index"><span>02</span> WORDS IN MOTION</p><h2 id="lyrics-heading">Don’t just hear it.<br><em>Feel every line.</em></h2><p>Scrolling lines. Words that swell into focus. Colour strips and original vector symbols that give the song another dimension.</p><p>Keep lyrics floating over your desktop, or give them the whole screen. Three styles, each with its own rhythm, and more looks in Halo’s Modes library.</p><div class="lyric-details"><div><span>01 /</span><p>Timed lyrics from LRCLIB, a saved timing correction for each song, and imports from LRC, Enhanced LRC or Lyricsfile YAML.</p></div><div><span>02 /</span><p>Your overlay stays animated while Halo is minimized. Save its monitor, position and size; clicks pass right through.</p></div></div><p class="honest-note">Word timing is estimated for line-timed sources, unless you turn on the optional, off-by-default word timing in Settings. Supplied word timestamps are used as given.</p></div>
-    </div></section>
-
-    <section class="scenes-section section wrap" id="scenes" aria-labelledby="scenes-heading"><div class="scenes-heading"><div><p class="section-index"><span>03</span> IMMERSIVE SCENES</p><h2 id="scenes-heading">Less desktop.<br><em>More somewhere else.</em></h2></div><div class="scenes-intro"><p>Give a song a room of its own.<br>Seven fullscreen scenes, from a quiet listening space to a record turning under a lamp.</p><span>ONE SONG. SEVEN WAYS TO DISAPPEAR INTO IT.</span></div></div>
-      <div class="scene-picker" role="group" aria-label="Preview an immersive scene"><button class="active" data-scene="listening" aria-pressed="true"><span>01</span>Listening Room</button><button data-scene="lyrics" aria-pressed="false"><span>02</span>Lyrics Only</button><button data-scene="cinema" aria-pressed="false"><span>03</span>Cinema</button><button data-scene="orbit" aria-pressed="false"><span>04</span>Orbit</button><button data-scene="flow" aria-pressed="false"><span>05</span>Flow</button><button data-scene="vinyl" aria-pressed="false"><span>06</span>Vinyl</button><button data-scene="horizon" aria-pressed="false"><span>07</span>Horizon</button></div>
-      <div class="scene-preview" id="scene-preview" data-scene="listening" tabindex="0" aria-label="Interactive scene illustration. Move the pointer or use the keyboard to show controls."><canvas class="scene-sculpture" id="scene-light-canvas" aria-hidden="true"></canvas><div class="scene-gradient" aria-hidden="true"></div><div class="scene-orbits" aria-hidden="true"><i></i><i></i><i></i></div><div class="scene-room scene-flow" aria-hidden="true"><i></i><i></i><i></i><i></i></div><div class="scene-room scene-vinyl" aria-hidden="true"><img class="vinyl-sleeve" src="assets/afterglow-pop.svg" alt="" width="600" height="600"><div class="vinyl-deck"><div class="vinyl-record"><img src="assets/afterglow-pop.svg" alt="" width="600" height="600"></div><i class="vinyl-sheen"></i><i class="vinyl-arm"></i><i class="vinyl-keys"></i></div></div><div class="scene-room scene-horizon" aria-hidden="true"><div class="horizon-sky"><i class="horizon-sun"></i></div><i class="horizon-hills"></i><i class="horizon-water"></i></div><div class="scene-top scene-interface"><span><span class="mini-halo"></span>halo / immersive</span><span id="scene-title">Listening Room</span><button class="scene-expand" id="scene-expand" aria-label="Expand scene illustration"><svg class="icon"><use href="#icon-expand"/></svg></button></div><div class="scene-content"><img class="scene-art" src="assets/afterglow-pop.svg" alt="Original Afterglow album illustration" width="600" height="600"><div class="scene-words"><span class="scene-previous">Leave the day behind</span><p>The room<br>turns to <em>gold.</em></p><span class="scene-next">Stay a little longer</span></div></div><div class="cinema-song"><img src="assets/afterglow-pop.svg" alt="" width="600" height="600"><div><strong>Afterglow</strong><span>Original Halo demo</span></div></div><div class="scene-player scene-interface"><div class="scene-song"><strong>Afterglow</strong><span>Original visual demo</span></div><div class="scene-playback"><button id="scene-previous" aria-label="Previous original demo line"><svg class="icon previous-icon"><use href="#icon-skip"/></svg></button><button id="scene-play" aria-label="Pause scene illustration" aria-pressed="false"><svg class="icon"><use href="#icon-pause"/></svg></button><button id="scene-next" aria-label="Next original demo line"><svg class="icon"><use href="#icon-skip"/></svg></button></div><span class="scene-no-audio"><svg class="icon"><use href="#icon-sound"/></svg>Visual demo · no audio</span></div></div>
-      <div class="scene-caption"><p id="scene-description">Artwork, lyrics and soft light. Everything in its place.</p><span>Concept illustration · original demo text</span></div><div class="scene-notes"><p><span>Out of the way.</span> In Halo’s immersive view, controls and the cursor disappear after 1.5 seconds of inactivity. Interact, and they return.</p><p><span>Right where you left it.</span> Minimal song details, playback controls, saved preferences and a system-tray home when you’re done.</p></div>
-    </section>
-
-    <section class="mood-card wrap" aria-labelledby="mood-heading"><div class="mood-copy"><p class="eyebrow">FOR THE SONG YOU PLAY ON REPEAT</p><h2 id="mood-heading">Stay for<br>one more song.</h2><p>The late-night favourite. The chorus you know by heart. Halo gives the music you love a little more space to be felt.</p><a class="text-link" href="#scenes">Find your listening room <span aria-hidden="true">↗</span></a></div><figure class="music-polaroid"><img src="assets/music-still-life.png" alt="Original 3D still life of cobalt headphones around a yellow vinyl record with a pink centre" width="768" height="768" loading="lazy"><figcaption>Good company for your favourite songs.</figcaption><span class="polaroid-sticker">One more? ✦</span></figure></section>
-
-    <section class="integration-section section" id="integration" aria-labelledby="integration-heading"><div class="wrap integration-layout"><div class="connection-art" aria-hidden="true"><div class="spotify-orb"><svg viewBox="0 0 80 80"><circle cx="40" cy="40" r="38" fill="currentColor"/><path d="M33 27L55 40L33 53Z" stroke-linejoin="round"/></svg><span>YOUR PLAYER</span></div><div class="connection-wire"><i></i><i></i><i></i></div><div class="halo-orb"><span class="large-halo"></span><span>HALO</span></div><span class="connection-caption">CONNECTED THROUGH WINDOWS MEDIA SESSIONS</span></div><div class="integration-copy"><p class="section-index"><span>04</span> NATURALLY CONNECTED</p><h2 id="integration-heading">Press play.<br><em>We’ll bring the glow.</em></h2><p>Play a song in Spotify, a browser tab or a music app. Halo reads the current song, album artwork and playback position through Windows media sessions.</p><p>Play, pause, skip or seek right from Halo.<br>No login. No API key. Just your music.</p><div class="integration-note"><span class="tiny-dot"></span>Works with players in Windows’ media controls.<br>Lyrics are fetched separately from LRCLIB.<br>Optional missing-cover lookup uses MusicBrainz and Cover Art Archive.</div></div></div></section>
-
-    <section class="details-section section wrap" id="details" aria-labelledby="details-heading"><div class="details-intro"><p class="section-index"><span>05</span> THE DETAILS</p><h2 id="details-heading">A small companion.<br><em>A considered one.</em></h2><p>Built with Python and PySide6.<br>A native Windows app, packaged as a portable ZIP.</p><div class="details-chips"><span>Native Windows</span><span>Python + PySide6</span><span>Portable package</span><span>Updates itself</span></div><a class="text-link" data-repository href="#repository">Project & installation details <svg class="icon"><use href="#icon-external"/></svg></a></div><div class="faq"><h3>Good to know</h3><details><summary>Which music players work with Halo?<span aria-hidden="true">+</span></summary><p>Halo follows any player that appears in Windows’ media controls: the Spotify app, a browser tab (Spotify or Apple Music on the web, YouTube, YouTube Music) or a music app. If two play at once, it stays on the one it shows. So far it has been tried with the Spotify app and Apple Music in Brave. Halo doesn’t require a Spotify login or API key.</p></details><details><summary>How are the lyrics synchronized?<span aria-hidden="true">+</span></summary><p>Halo gets timed lyrics from LRCLIB, or you can import LRC, Enhanced LRC (with word timestamps) or Lyricsfile YAML. Word timing is estimated for line-timed sources. An optional setting, off by default, can learn word times from the sound playing on this PC; supplied word timestamps are used as given. You can move lyrics earlier or later for each song. Spotify’s public API does not provide Halo’s lyrics.</p></details><details><summary>Does Music sync detect the beat?<span aria-hidden="true">+</span></summary><p>Music sync responds to system output loudness, including sound from other apps on the output device. It doesn’t detect exact beats or precise tempo.</p></details><details><summary>What happens to imported lyrics?<span aria-hidden="true">+</span></summary><p>Imports and timing corrections are saved locally for that recording, so they stay after the song changes or Halo restarts. <em>Use automatic lyrics again</em> returns to LRCLIB.</p></details><details><summary>Does Halo update itself?<span aria-hidden="true">+</span></summary><p>From version 0.7.0, yes. Halo checks this project’s GitHub releases when it starts and every six hours, downloads a new version in the background, checks it against the release’s SHA-256 checksums and asks before installing. If the new version doesn’t start, the old one comes back. You can turn the checks off in Settings. Coming from 0.6.0 or earlier? Download 0.7.0 once by hand.</p></details><details><summary>Is there a smaller view?<span aria-hidden="true">+</span></summary><p>The mini player keeps the song, the line being sung and playback on top of your other windows, in five styles: Case, Notch, Capsule, Disc and Poster. Right-click it to switch styles.</p></details><details><summary>Can I try the visuals without a player?<span aria-hidden="true">+</span></summary><p>Halo includes a visual demo with original timed text. It previews the lighting and lyric styles without playing audio. The interactive visuals on this page are concept illustrations, not screenshots of the Windows app.</p></details><details><summary>Can I keep the movement gentle?<span aria-hidden="true">+</span></summary><p>Halo supports reduced motion, as well as slow Idle and stationary Still lighting modes. This page also respects your device’s reduced-motion preference and includes a motion pause control above.</p></details></div></section>
-
-    <section class="roadmap wrap" aria-labelledby="roadmap-heading"><div><span class="planned-label">ON THE ROADMAP</span><h3 id="roadmap-heading">A little further out.</h3><p>Planned features. Not available today.</p></div><ul><li><span>01</span><p>Choosing which player Halo follows when several are playing.</p></li><li><span>02</span><p>Standalone ambient or audio-reactive light, without an active player.</p></li></ul></section>
-
-    <section class="closing-section wrap" id="repository" aria-labelledby="closing-heading"><div class="closing-glow" aria-hidden="true"></div><p class="eyebrow">MAKE A LITTLE SPACE FOR THE SONG.</p><h2 id="closing-heading">Your music.<br><em>A whole new atmosphere.</em></h2><a class="button button-primary" data-repository data-download href="#repository"><svg class="icon"><use href="#icon-windows"/></svg><span data-repository-label>GitHub coming soon</span><svg class="icon"><use href="#icon-external"/></svg></a><p class="repository-note" id="repository-note" data-repository-pending>The GitHub repository is coming soon.<br>Project and installation details will be linked here.</p><p class="repository-note" data-repository-ready hidden>Download the ZIP → Extract All → Open Halo/Halo.exe. No installation needed.</p><div class="download-notes" id="download-notes"><h3>Before you download</h3><ul><li><strong>Windows 10 (version 1809 or later) or Windows 11, x64.</strong> Works with Spotify, browser tabs and music apps that appear in Windows’ media controls.</li><li><strong>Updates itself.</strong> From 0.7.0, Halo downloads new versions in the background and asks before installing them. Earlier versions can’t, so download this one by hand once.</li><li><strong>Unsigned build.</strong> Windows SmartScreen or Defender may show a publisher warning.<span data-repository-ready hidden> Compare your download with <a href="https://github.com/lmaoitsatharv/halo/releases/latest/download/SHA256SUMS.txt">SHA256SUMS.txt</a>.</span></li><li><strong>Keep the folder together.</strong> Extract the whole ZIP and run Halo.exe from the Halo folder, next to <code>_internal</code>. Halo.exe on its own won’t work.</li><li><strong>Early build.</strong> Tested so far only on the developer’s PC.</li></ul></div></section>
   </main>
-  <footer class="site-footer"><div class="footer-inner wrap"><nav aria-label="Footer navigation"><a href="#light">The light</a><a href="#lyrics">The lyrics</a><a href="#scenes">The scenes</a><a href="#details">The details</a><a href="#main" class="back-top">Back to the top ↑</a></nav><a class="footer-wordmark" href="#" aria-label="Halo home">HALO<span>.</span></a><div class="footer-bottom"><p>A little atmosphere for your music.</p><span>Independent software. Not affiliated with Spotify, Apple, Google, Lumn or Verci.</span><span>Made for Windows. Made for the music.</span></div></div></footer>
-  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <footer class="foot-note">
+    <p class="foot-brand"><svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><path class="mark-ring" d="M45.9 21.4A17 17 0 1 0 49 32"/><path class="mark-inner" d="M24.5 31.5a7.5 7.5 0 0 0 15 0"/></svg><span class="wordmark">halo</span></p>
+    <p>Independent software. Not affiliated with Spotify, Apple, Google, Lumn or Verci.</p>
+    <p class="foot-links"><a data-repository href="https://github.com/lmaoitsatharv/halo">GitHub</a><a data-releases href="https://github.com/lmaoitsatharv/halo/releases">Releases</a><a href="#main">Back to the top</a></p>
+  </footer>
+
+  <nav class="handset" aria-label="Page tracks">
+    <div class="keys">
+      <a class="key" href="#light" data-step="prev" aria-label="Previous track"><svg class="ic" aria-hidden="true"><use href="#i-prev"/></svg></a>
+      <button class="key key-play" type="button" aria-pressed="false" aria-label="Pause the page's motion" hidden><svg class="ic ic-pause" aria-hidden="true"><use href="#i-pause"/></svg><svg class="ic ic-play" aria-hidden="true"><use href="#i-play"/></svg></button>
+      <a class="key" href="#words" data-step="next" aria-label="Next track"><svg class="ic" aria-hidden="true"><use href="#i-next"/></svg></a>
+    </div>
+    <div class="tracks">
+      <ol>
+        <li class="is-current"><a href="#light" data-go="1" aria-current="true"><img src="assets/covers/01.webp" width="480" height="480" alt=""><span><b>01</b> The light</span></a></li>
+        <li><a href="#words" data-go="2"><img src="assets/covers/02.webp" width="480" height="480" alt=""><span><b>02</b> The words</span></a></li>
+        <li><a href="#rooms" data-go="3"><img src="assets/covers/03.webp" width="480" height="480" alt=""><span><b>03</b> The rooms</span></a></li>
+        <li><a href="#mini" data-go="4"><img src="assets/covers/04.webp" width="480" height="480" alt=""><span><b>04</b> Mini player</span></a></li>
+        <li><a href="#get" data-go="5"><img src="assets/covers/05.webp" width="480" height="480" alt=""><span><b>05</b> Get Halo</span></a></li>
+      </ol>
+      <span class="timeline" aria-hidden="true"><i></i></span>
+    </div>
+    <a class="key key-get" data-download href="https://github.com/lmaoitsatharv/halo/releases/latest/download/Halo-Windows-x64.zip" aria-label="Download Halo for Windows"><svg class="ic" aria-hidden="true"><use href="#i-download"/></svg></a>
+  </nav>
 </body>
 </html>

@@ -12,9 +12,17 @@ python -m http.server 4173 --bind 127.0.0.1 --directory website
 
 Open http://127.0.0.1:4173. Vercel injects its analytics endpoint only on deployments; that endpoint is not provided by this local static server.
 
-`site-config.js` sets the repository and direct Windows ZIP links. Keep download links pointed at a published release asset. Demo visuals use original text and artwork, and do not access Spotify or listen to audio.
+`site-config.js` sets the repository and direct Windows ZIP links. Keep download links pointed at a published release asset.
 
-## Motion regression check
+## What the page is
+
+One page played like a five-track playlist, in the app's gallery-wall look: 01 The light, 02 The words, 03 The rooms (the wall dims to after hours), 04 Mini player, 05 Get Halo. The dark bar at the bottom is the page's handset: its chips list the tracks, previous and next step through them, and the round key pauses the page's motion. Each track tints the light with Halo's own colours for that track's cover.
+
+- `index.html`, `site.css` and `site.js` are the whole page. It reads and downloads without JavaScript, and follows the device's reduced-motion setting.
+- The glowing edge around the monitor at the top is drawn by the page. Every window, room and mini player image is a real capture of Halo in its visual demo, playing one of five original covers painted in code (rooms at 1600x900, mini players at twice their real size). Nothing is mocked up. The capture scripts are kept with the developer's local test files, not in this repository.
+- When a room or style is added to Halo, capture it the same way, add it to the room list in `index.html` and to `roomAlts` in `site.js`.
+
+## Browser check
 
 Install Playwright in a separate tools folder so it stays outside the published site:
 
@@ -27,14 +35,12 @@ On Windows PowerShell, from the repository root:
 ```powershell
 $env:NODE_PATH = "$PWD/.staging/website-test-tools/node_modules"
 $env:HALO_BROWSER_CHANNEL = "msedge"
-node tests/test_website_motion.cjs
+node tests/test_website.cjs
 # Or check a deployed copy:
-node tests/test_website_motion.cjs https://halo-music-companion.vercel.app
+node tests/test_website.cjs https://halo-music-companion.vercel.app
 ```
 
-The test uses an isolated browser and checks repeated pause/resume, frozen animation clocks, unrelated body-class changes while paused, keyboard and touch input, reduced motion, missing WebGL, nearby preview controls and direct download links. It fails if the page becomes unresponsive.
-
-The pause fix makes the body's motion watcher respond only when the motion state changes. Cursor cleanup also removes the cursor class only when it exists. These checks prevent cursor cleanup from repeatedly triggering the same class observer.
+The test checks the song light, the prints on the monitor, the handset, the room picker (click and arrow keys), the pause key, reduced motion, links from `site-config.js`, that every image loads, the phone layout, and reading without JavaScript.
 
 ## Deployment
 
