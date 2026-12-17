@@ -306,9 +306,13 @@
     }, reduce.matches ? 0 : 700);
   }
   let roomTurn = 0;
-  function chooseRoom(key) {
+  const roomLabel = document.querySelector(".room-label");
+  // how: "auto" when the wheel turns on by itself; those turns are not announced, and they wait while a visitor is choosing.
+  function chooseRoom(key, how) {
     const button = roomKeys.find((b) => b.dataset.room === key);
     if (!button || !roomImg) return;
+    if (how !== "auto") holdWheel();
+    if (roomLabel) roomLabel.setAttribute("aria-live", how === "auto" ? "off" : "polite");
     roomKeys.forEach((b) => {
       b.classList.toggle("is-on", b === button);
       b.setAttribute("aria-pressed", String(b === button));
@@ -360,37 +364,112 @@
   }
 
 
-  // ---- the ring: on wide screens the eight rooms stand round in 3D, and the chosen one turns to face you ----
+  // ---- the wheel: on wide screens the eight rooms stand round in 3D and the chosen one turns to face you.
+  // It can be grabbed and spun, and while it is in view it turns on to the next room every few seconds. ----
   const roomView = document.querySelector(".room-view");
   const ringQuery = window.matchMedia("(min-width: 961px) and (prefers-reduced-motion: no-preference)");
+  const mod = (a, n) => ((a % n) + n) % n;
+  const AUTO_EVERY = 4200;   // ms between turns on its own
+  const HOLD_FOR = 12000;    // ms it waits after a visitor picks, drags or presses a key
+  let stage = null;
   let ring = null;
   let ringIndex = 0;
   let ringAngle = 0;
+  let heldUntil = 0;
+  let autoTimer = 0;
+  let wheelInView = false;
+  let watcher = null;
+  let hand = null;           // the pointer while it holds the wheel
+  let justSpun = false;
+  function step() { return 360 / roomKeys.length; }
+  function holdWheel() { heldUntil = performance.now() + HOLD_FOR; }
   function currentRoom() {
     const on = roomKeys.find((b) => b.classList.contains("is-on"));
     return on ? on.dataset.room : roomKeys.length ? roomKeys[0].dataset.room : "";
+  }
+  function markPanels(front) {
+    const n = roomKeys.length;
+    [...ring.children].forEach((panel, i) => {
+      const away = Math.min(mod(i - front, n), mod(front - i, n));
+      panel.classList.toggle("is-front", away === 0);
+      panel.classList.toggle("is-near", away === 1);
+    });
   }
   function turnRing(key) {
     if (!ring) return;
     const n = roomKeys.length;
     const target = roomKeys.findIndex((b) => b.dataset.room === key);
     if (target < 0) return;
-    const delta = ((((target - ringIndex) % n) + n + Math.floor(n / 2)) % n) - Math.floor(n / 2);  // the short way round
+    const delta = mod(target - ringIndex + Math.floor(n / 2), n) - Math.floor(n / 2);  // the short way round
     ringIndex = target;
-    ringAngle -= delta * (360 / n);
+    ringAngle -= delta * step();
     ring.style.setProperty("--ring-turn", ringAngle + "deg");
-    [...ring.children].forEach((panel, i) => {
-      const away = Math.min((i - target + n) % n, (target - i + n) % n);
-      panel.classList.toggle("is-front", away === 0);
-      panel.classList.toggle("is-near", away === 1);
-    });
+    markPanels(target);
+  }
+  // Where the wheel actually is, even halfway through a turn, so a grab catches it without a jump.
+  function liveAngle() {
+    const t = getComputedStyle(ring).transform;
+    if (!t || t === "none" || !window.DOMMatrix) return ringAngle;
+    const m = new DOMMatrix(t);
+    const a = (Math.atan2(m.m31, m.m11) * 180) / Math.PI;
+    return a + 360 * Math.round((ringAngle - a) / 360);
+  }
+  function onGrab(event) {
+    if (!ring || !event.isPrimary || event.button !== 0) return;
+    const angle = liveAngle();
+    hand = { id: event.pointerId, x: event.clientX, from: angle, angle, moved: false, trail: [[event.timeStamp, angle]] };
+  }
+  function onSpin(event) {
+    if (!hand || event.pointerId !== hand.id) return;
+    const dx = event.clientX - hand.x;
+    if (!hand.moved) {
+      if (Math.abs(dx) < 6) return;
+      hand.moved = true;
+      holdWheel();
+      stage.classList.add("is-dragging");
+      ring.style.setProperty("--ring-turn", hand.from + "deg");
+      try { stage.setPointerCapture(event.pointerId); } catch (e) { /* the pointer may already be gone */ }
+    }
+    // One room per panel width: the hand pushes the wheel's rim.
+    hand.angle = hand.from + (dx * step()) / ring.offsetWidth;
+    ring.style.setProperty("--ring-turn", hand.angle + "deg");
+    hand.trail.push([event.timeStamp, hand.angle]);
+    if (hand.trail.length > 8) hand.trail.shift();
+    markPanels(mod(Math.round(-hand.angle / step()), roomKeys.length));
+  }
+  function onLetGo(event) {
+    if (!hand || event.pointerId !== hand.id) return;
+    const held = hand;
+    hand = null;
+    if (!held.moved) return;  // a plain click: the room's own click picks it
+    stage.classList.remove("is-dragging");
+    justSpun = true;
+    window.setTimeout(() => { justSpun = false; }, 0);
+    // A throw carries on a little in its direction, then the wheel settles on the nearest room.
+    const last = held.trail[held.trail.length - 1];
+    const first = held.trail.find(([t]) => t >= last[0] - 100) || last;
+    const speed = last[0] > first[0] ? (last[1] - first[1]) / (last[0] - first[0]) : 0;  // degrees per ms
+    const s = step();
+    const thrown = held.angle + Math.max(-2 * s, Math.min(2 * s, speed * 260));
+    const k = Math.round(-thrown / s);
+    ringAngle = -k * s;
+    ringIndex = mod(k, roomKeys.length);
+    ring.classList.add("is-settling");
+    window.setTimeout(() => { if (ring) ring.classList.remove("is-settling"); }, 900);
+    chooseRoom(roomKeys[ringIndex].dataset.room);
+  }
+  function turnOn() {
+    if (!ring || !wheelInView || hand || still() || document.hidden || performance.now() < heldUntil) return;
+    chooseRoom(roomKeys[mod(ringIndex + 1, roomKeys.length)].dataset.room, "auto");
   }
   function buildRing() {
     if (ring || !roomView || !ringQuery.matches || roomKeys.length < 3) return;
-    const stage = document.createElement("div");
+    stage = document.createElement("div");
     stage.className = "room-stage";
-    stage.setAttribute("aria-hidden", "true");  // the room list above is the control; the ring is the picture
+    stage.setAttribute("aria-hidden", "true");  // the room list above is the control; the wheel is the picture
     stage.style.setProperty("--n", String(roomKeys.length));
+    const wheel = document.createElement("div");
+    wheel.className = "room-wheel";
     ring = document.createElement("div");
     ring.className = "room-ring";
     roomKeys.forEach((button, i) => {
@@ -402,13 +481,20 @@
       img.width = 1600;
       img.height = 900;
       img.alt = "";
+      img.draggable = false;
       img.decoding = "async";
       img.loading = "lazy";
       panel.append(img);
-      panel.addEventListener("click", () => chooseRoom(button.dataset.room));
+      panel.addEventListener("click", () => { if (!justSpun) chooseRoom(button.dataset.room); });
       ring.append(panel);
     });
-    stage.append(ring);
+    wheel.append(ring);
+    stage.append(wheel);
+    stage.addEventListener("pointerdown", onGrab);
+    stage.addEventListener("pointermove", onSpin);
+    stage.addEventListener("pointerup", onLetGo);
+    stage.addEventListener("pointercancel", onLetGo);
+    stage.addEventListener("dragstart", (event) => event.preventDefault());
     roomView.querySelector(".room-frame").before(stage);
     roomView.classList.add("has-ring");
     ringIndex = 0;
@@ -417,11 +503,21 @@
     turnRing(currentRoom());
     getComputedStyle(ring).transform;
     ring.style.transition = "";
+    if ("IntersectionObserver" in window) {
+      watcher = new IntersectionObserver((entries) => { wheelInView = entries.some((e) => e.isIntersecting); }, { threshold: 0.6 });
+      watcher.observe(stage);
+    }
+    autoTimer = window.setInterval(turnOn, AUTO_EVERY);
   }
   function dropRing() {
     if (!ring) return;
-    ring.parentElement.remove();
+    window.clearInterval(autoTimer);
+    if (watcher) watcher.disconnect();
+    stage.remove();
+    stage = null;
     ring = null;
+    hand = null;
+    wheelInView = false;
     roomView.classList.remove("has-ring");
   }
   buildRing();

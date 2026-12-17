@@ -479,21 +479,35 @@ html.is-night .handset { box-shadow: 0 0 0 1px rgba(230,236,230,.1), 0 22px 40px
   background: radial-gradient(50% 60% at 50% 0%, color-mix(in oklab, var(--song-a) 32%, transparent), color-mix(in oklab, var(--song-b) 10%, transparent) 55%, transparent 78%);
   transition: var(--fade-song);
 }
-.room-ring {
+/* The wheel turns about its own centre, a radius behind the front room; the scroll spins it in. */
+.room-wheel {
   position: absolute; top: 0; left: 50%; width: var(--pw); height: 100%; margin-left: calc(var(--pw) / -2);
+  transform-style: preserve-3d; transform-origin: 50% 50% calc(var(--r) * -1);
+}
+.room-ring {
+  position: absolute; inset: 0;
   transform-style: preserve-3d;
   transform: translateZ(calc(var(--r) * -1)) rotateY(var(--ring-turn, 0deg));
   transition: transform 1.35s cubic-bezier(.2, .75, .15, 1);
 }
+/* Grab the wheel to spin it: it follows the hand, then settles on the nearest room. */
+.room-stage { cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.room-stage.is-dragging { cursor: grabbing; }
+.room-stage.is-dragging .room-ring { transition: none; }
+.room-ring.is-settling { transition-duration: .85s; }
+.room-panel img { -webkit-user-drag: none; pointer-events: none; }
 .room-panel {
   position: absolute; inset: 0; border-radius: 10px; background: #000; cursor: pointer;
   transform: rotateY(calc(var(--i) * 360deg / var(--n, 8))) translateZ(var(--r));
   backface-visibility: hidden;
-  filter: brightness(.3) saturate(.8); transition: filter .9s var(--ease);
 }
-.room-panel.is-near { filter: brightness(.55) saturate(.9); }
-.room-panel.is-front { filter: none; cursor: default; }
-.room-panel:not(.is-front):hover { filter: brightness(.8); }
+.room-panel::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: #05090a; opacity: .7; transition: opacity .9s var(--ease);
+}
+.room-panel.is-near::after { opacity: .45; }
+.room-panel.is-front::after { opacity: 0; }
+.room-stage:not(.is-dragging) .room-panel:not(.is-front):hover::after { opacity: .2; }
 .room-panel img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; box-shadow: 0 0 0 1px rgba(255,255,255,.08); }
 
 /* ---- the gallery in depth ----
@@ -521,8 +535,16 @@ html.is-night .handset { box-shadow: 0 0 0 1px rgba(230,236,230,.1), 0 22px 40px
     }
     body:not(.is-still) .facts > div:nth-child(2) { animation-range: entry 20% entry 100%; }
     body:not(.is-still) .facts > div:nth-child(3) { animation-range: entry 40% entry 100%; }
-    /* 03: the ring of rooms turns in out of the dark. */
-    body:not(.is-still) .room-view {
+    /* 03: the wheel of rooms rises out of the dark and spins round to the chosen room, in true 3D:
+       seen from a little above at first (its near side lower), it levels out as it comes to rest. */
+    body:not(.is-still) .room-wheel {
+      animation: wheel-in linear both; animation-timeline: view(); animation-range: entry 0% cover 48%;
+    }
+    body:not(.is-still) .room-view.has-ring {
+      animation: view-in linear both; animation-timeline: view(); animation-range: entry 0% entry 70%;
+    }
+    /* Where the single framed room shows instead, it turns in as a picture. */
+    body:not(.is-still) .room-view:not(.has-ring) {
       animation: ring-in linear both; animation-timeline: view(); animation-range: entry 0% entry 90%;
     }
     /* 04: each mini player opens on its hinge, one after another. */
@@ -547,6 +569,8 @@ html.is-night .handset { box-shadow: 0 0 0 1px rgba(230,236,230,.1), 0 22px 40px
 @keyframes swing-in { from { opacity: .4; transform: perspective(1800px) translateX(-4%) translateZ(-260px) rotateY(38deg) rotateX(6deg); } }
 @keyframes flip-up { from { opacity: .3; transform: perspective(800px) translateY(32px) rotateX(55deg); } }
 @keyframes ring-in { from { opacity: .25; transform: perspective(2200px) translateY(140px) rotateX(30deg) rotateY(-26deg) scale(.78); } }
+@keyframes wheel-in { from { transform: translateY(26%) rotateX(-14deg) rotateY(-165deg); } }
+@keyframes view-in { from { opacity: .3; } }
 @keyframes hinge-in { from { opacity: .3; transform: perspective(1100px) translateZ(-120px) rotateY(82deg); } }
 @keyframes lift-in { from { opacity: .4; transform: perspective(1400px) translateY(90px) rotateX(32deg) scale(.9); } }
 

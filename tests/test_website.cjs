@@ -131,6 +131,29 @@ async function main() {
     }
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0, 'no sideways scroll on desktop');
 
+    // The wheel of rooms: it turns on by itself while in view, and a drag spins it like a wheel.
+    const wheelPage = await browser.newPage({viewport: {width: 1440, height: 900}});
+    await wheelPage.goto(base, {waitUntil: 'networkidle'});
+    await wheelPage.evaluate(() => { const s = document.querySelector('.room-stage'); scrollTo({top: s.getBoundingClientRect().top + scrollY - 160, behavior: 'instant'}); });
+    const frontRoom = () => wheelPage.evaluate(() => document.querySelector('.room-panel.is-front img').getAttribute('src').replace(/^.*\/|\.webp$/g, ''));
+    assert.equal(await frontRoom(), 'flow-lyrics');
+    await wheelPage.waitForTimeout(5200);
+    assert.equal(await frontRoom(), 'flow', 'the wheel turns on to the next room by itself');
+    assert.equal(await wheelPage.evaluate(() => document.querySelector('.room-key.is-on').dataset.room), 'flow', 'the room list follows the wheel');
+    assert.equal(await wheelPage.evaluate(() => document.querySelector('.room-panel img').draggable), false, 'grabbing the wheel never lifts a picture');
+    const stageBox = await wheelPage.evaluate(() => { const r = document.querySelector('.room-ring').getBoundingClientRect(); return {x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width}; });
+    await wheelPage.mouse.move(stageBox.x + stageBox.w * 0.3, stageBox.y);
+    await wheelPage.mouse.down();
+    for (let i = 1; i <= 12; i++) { await wheelPage.mouse.move(stageBox.x + stageBox.w * 0.3 - (stageBox.w * 1.05 * i) / 12, stageBox.y); await wheelPage.waitForTimeout(16); }
+    await wheelPage.waitForTimeout(120);
+    await wheelPage.mouse.up();
+    await wheelPage.waitForTimeout(1200);
+    assert.equal(await frontRoom(), 'vinyl', 'dragging the wheel left by a room width turns it on one room');
+    assert.equal(await wheelPage.evaluate(() => document.getElementById('room-name').textContent), 'Vinyl', 'the label names the room the wheel settled on');
+    await wheelPage.waitForTimeout(5000);
+    assert.equal(await frontRoom(), 'vinyl', 'after a drag the wheel waits before turning on by itself again');
+    await wheelPage.close();
+
     // Reduced motion: the light holds still and there is no autoplay.
     const calm = await browser.newPage({viewport: {width: 1440, height: 900}, reducedMotion: 'reduce'});
     await calm.goto(base, {waitUntil: 'networkidle'});
