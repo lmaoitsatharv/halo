@@ -17,7 +17,7 @@ from PySide6.QtCore import QPointF, QRectF
 from PySide6.QtGui import QColor, QFont, QPainterPath, QTextLayout, QTextOption, QTransform
 from .models import lyric_word_matches, validate_lyric_lines
 from .word_pace import estimated_words
-from .extra_lyrics import EXTRA_LYRIC_STYLES
+from .extra_lyrics import EXTRA_LYRIC_STYLES, INCLUDED_LYRIC_STYLES
 from .svg_path import icon_path
 from .symbol_lexicon import KINDS, WEAK_WORDS, WORD_KINDS
 
@@ -26,7 +26,7 @@ LYRIC_STYLES = (
     ("ship_visual", "Ship", "Flowing full lines with delicate illustrations and a quiet, spacious focus."),
     ("fisheye_visual", "Fisheye", "The flowing word lens with expressive illustrated symbols."),
     ("visual", "Visual", "One bold word at a time, paired with a floating symbol."),
-) + EXTRA_LYRIC_STYLES
+) + INCLUDED_LYRIC_STYLES + EXTRA_LYRIC_STYLES
 FLOW_SECONDS = .35
 LYRIC_STYLE_ALIASES = {"ship": "ship_visual", "fisheye": "fisheye_visual"}
 

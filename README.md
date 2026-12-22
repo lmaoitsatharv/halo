@@ -2,7 +2,7 @@
 
 A Windows companion for the music you play, inspired by ambient music lighting and desktop lyrics. It follows **Spotify**, a browser tab (Spotify or Apple Music on the web, YouTube, YouTube Music) or a music app. Independent software; not affiliated with Spotify, Apple, Google, Lumn or Verci.
 
-> **Version:** this guide describes **Halo 0.8.4**. Since 0.6.0 Halo has been the **Gallery wall** design; 0.4.0 and 0.5.0 used a dark glass window with a sidebar, with the same pages and settings.
+> **Version:** this guide describes **Halo 0.9.0**. Since 0.6.0 Halo has been the **Gallery wall** design; 0.4.0 and 0.5.0 used a dark glass window with a sidebar, with the same pages and settings.
 
 ## Download for Windows
 
@@ -25,7 +25,18 @@ Keep **Halo.exe**, **_internal** and **licenses** together in the extracted fold
 
 ![Halo's Listening page on the light wall, playing its original visual demo](docs/images/halo-desktop.png)
 
-## What's new in 0.8.4
+## What's new in 0.9.0
+
+- **Liquid is real water now.** One body of water runs round your screen: slow swells, drops that gather on the top edge, beads sliding down the sides and a pool rocking along the bottom. A beat lifts it and sends out ripples; it no longer races round the screen with **Momentum**.
+- **Code, a new lyric style.** The song is typed live into a code editor as it is sung, so "I need you" becomes `i.need(you);`. Two people type in turn, and the camera follows the cursor, sways and whips back for every new line. **Code** is orange and white.
+- **Code colour** is the same page in your song's colours: the words, the cursors, the tab and the page itself change with every song, and the light under the page swells with the music when **Music sync** or **Momentum** is on.
+- **Reflection wallpaper, a new Immersive room.** Your cover fills the screen under slow, moving water. Switch your own **Background** on, and the water moves over your image or video instead. The words stay readable on any cover.
+
+Choose Liquid in **Lighting**, Code and Code colour in **Lyrics**, and Reflection wallpaper in **Immersive** or its **Room ›** menu. Under **Reduce motion** all of them hold still, and Code shows each word whole.
+
+![Liquid round a desktop, Reflection wallpaper over a painted cover, Code, and Code colour](docs/images/halo-water-and-code.png)
+
+## In 0.8.4
 
 - **An update dot.** When a new version has downloaded and been checked, a small red dot sits on the **Settings** key until you install it. The first time you open Settings after that, it goes straight to **Updates**, where **Update now** is. Halo still asks before installing, and the dot never shows while a download is under way.
 
@@ -91,7 +102,7 @@ Earlier highlights: the Modes library with live previews, smoother audio pulses,
 4. The handset holds previous, play, next and the timeline, then **Share** (**Ctrl+Shift+S**), **Mini player** (**Ctrl+Shift+M**) and **Immersive** (**F11**). **Space** plays and pauses; **Ctrl+Left** and **Ctrl+Right** skip. The mini player stays on top in the style you choose (Case, Notch, Capsule, Disc or Poster); drag it anywhere, click its cover or press **Esc** to bring Halo back, and right-click it to change its style.
 5. In **Lyrics**, turn on **Floating lyrics**, then minimize Halo or close its window to the tray. Lyrics keep advancing above your desktop with clicks passing through them. Restoring the window, or opening the mini player, hides the floating text.
    Use **Adjust…** in the **Position & size** row to choose a monitor, drag the preview, adjust horizontal/vertical position, use the nine presets, or make the words larger or smaller with **Size** (50–200%). **Preview on desktop** shows the actual placement while the settings are open. **Reset position** restores bottom-center placement on the primary display.
-6. **Immersive** (**F11**) opens the selected room inside the same window: Listening room, Lyrics only, Cinema, Orbit, Flow, Flow lyrics, Vinyl or Horizon. The menu key at its top left changes the room, lyric style and lighting, switches your background on or off, and returns to Halo. The header and player fade, and the cursor hides, after 1.5 seconds without cursor movement; move the mouse to reveal them. Press **Space** to play/pause and **Esc** or **F11** to return.
+6. **Immersive** (**F11**) opens the selected room inside the same window: Listening room, Lyrics only, Cinema, Orbit, Flow, Flow lyrics, Vinyl, Horizon or Reflection wallpaper. The menu key at its top left changes the room, lyric style and lighting, switches your background on or off, and returns to Halo. The header and player fade, and the cursor hides, after 1.5 seconds without cursor movement; move the mouse to reveal them. Press **Space** to play/pause and **Esc** or **F11** to return.
 7. Right-click Halo's icon in the system tray to open Halo, Settings, Modes, the mini player (and choose its style) or immersive view, toggle the screen-edge glow, **Check for updates**, see the **Update history**, or **Quit Halo** completely.
 
 **Try the visual demo** on the Listening page previews lighting and original timed text without a player. **Back to your music** ends the demo. The demo does not play audio.
@@ -106,13 +117,15 @@ The main window opens centered in your monitor's usable area, and maximizing is 
 - **Pulse:** breathing light in Flow; in Music sync, bass and percussion accents drive a strong inward bloom and brightness changes.
 - **Prism:** a revolving spectrum based on the album palette.
 - **Neon:** a glass tube floating just inside the screen edge, with a white-hot filament. Top and bottom glow in one colour, the sides in the other. The four tubes behave like tubelights that sometimes fail to start: a random group goes dark, flashes a few times and catches. With synced lyrics these starts land on lyric lines, and with **React to audio** the struggling tubes flash with the music's loud accents.
-- **Liquid:** glossy drops of light cling to the screen edges. They drift, bulge, pinch off into droplets and fall back in, mixing your two colours where they merge.
+- **Liquid:** water held to the edges of the screen, with slow swells, hanging drops, beads sliding down the sides and a pool along the bottom. Your two colours drift through it like ink. Beats lift it and leave ripples, but never hurry it.
 
 The lyric-style selector controls the main preview, floating lyrics and all immersive scenes:
 
 - **Ship:** smooth whole-line scrolling, smaller surrounding lines and fine, unframed illustrations. No word highlighting or spotlight box.
 - **Fisheye:** a kinetic word stack with quieter surrounding words and tilted colour strips, bent by a GPU lens when one is available, with [Lucide](https://lucide.dev) line symbols.
 - **Visual:** one large word and symbol at a time, with soft transitions.
+- **Code:** the song typed live into a code editor, letter by letter, in orange and white. A camera follows the cursor, sways and whips back for each new line.
+- **Code colour:** the same editor in your song's own colours, with a light under the page that swells with the music.
 
 Open **Modes** (or **Browse modes** in Immersive's menu, or **Modes** in the tray menu) to browse live previews of more lyric styles, immersive rooms and halo lights. **Add to my modes** saves a look to its usual selector; **Use mode** adds and applies it. Search, category filters, **My modes** and **Hide included** help keep your collection organised.
 
@@ -152,7 +165,7 @@ For different or incorrect words, use **Wrong lyrics? Choose a match…** to com
 
 ## Immersive backgrounds
 
-Open **Immersive** at the top, or **Background settings…** in Immersive's menu. Select the original **Ambient** scene, current-song **Album artwork**, a local **Image**, or a local **Video**. The menu's **Background** switch turns your background off (Halo's own light) and back on, remembering the last one. These choices apply inside Halo's immersive view; they do not change the Windows desktop wallpaper. Flow and Flow lyrics show your background in place of their own colour field. Vinyl and Horizon draw a whole scene, so your background isn't shown in them and the **Background** switch is off there.
+Open **Immersive** at the top, or **Background settings…** in Immersive's menu. Select the original **Ambient** scene, current-song **Album artwork**, a local **Image**, or a local **Video**. The menu's **Background** switch turns your background off (Halo's own light) and back on, remembering the last one. These choices apply inside Halo's immersive view; they do not change the Windows desktop wallpaper. Flow and Flow lyrics show your background in place of their own colour field, and Reflection wallpaper lays its water over it in place of the cover. Vinyl and Horizon draw a whole scene, so your background isn't shown in them and the **Background** switch is off there.
 
 The right-hand preview uses the actual media and rendering controls. Start with **Cinematic**, **Soft focus**, **Vivid**, **Monochrome** or **Dreamy**, then adjust blur, dimming, saturation, vignette and album-colour tint. Framing controls include fill/fit, zoom and horizontal/vertical focus. Still, drift and breathe motion have an adjustable speed.
 
@@ -197,7 +210,7 @@ Malformed or unusually large lyric inputs are rejected before display. Imports a
 
 This app uses an ordinary fullscreen view. It does not draw over the secure Windows lock screen. Overlays can also be hidden by games running in exclusive fullscreen.
 
-Fisheye's lens, and the Neon and Liquid halo lights, run on the GPU through an offscreen OpenGL 3.3 context. If it cannot start or a pass fails, Halo falls back to standard drawing. `HALO_DISABLE_LENS=1` and `HALO_DISABLE_FIELD_GPU=1` force the fallbacks. These have been tested on one PC only. On laptops with two GPUs, Windows may run them on the discrete GPU; choose **Power saving** for `Halo.exe` in Windows graphics settings to avoid that.
+Fisheye's lens, the Neon and Liquid halo lights and Reflection wallpaper run on the GPU through an offscreen OpenGL 3.3 context. If it cannot start or a pass fails, Halo falls back to standard drawing. `HALO_DISABLE_LENS=1` and `HALO_DISABLE_FIELD_GPU=1` force the fallbacks. These have been tested on one PC only. On laptops with two GPUs, Windows may run them on the discrete GPU; choose **Power saving** for `Halo.exe` in Windows graphics settings to avoid that.
 
 The portable build is unsigned. Source is included here so the app can be reviewed and rebuilt. Target: Windows 10 version 1809 or later, Windows 11, x64. Only the current development PC has been tested so far.
 

@@ -4,7 +4,7 @@ One model draws them on the desktop overlay, in immersive view and in every
 preview. Each frame evaluates the light in four thin strips along the rounded
 screen edge, at up to display resolution, and draws them with smooth scaling.
 Geometry that depends only on the screen and the glow spread is cached; the
-animation changes small per-perimeter tables and fourteen drops.
+animation changes small per-perimeter tables. Liquid's water lives in liquid.py.
 """
 from bisect import bisect_left, bisect_right
 from functools import lru_cache
@@ -17,12 +17,13 @@ from PySide6.QtCore import QRectF
 from PySide6.QtGui import QColor, QImage, QPainter
 
 from .glow_field_gpu import shared_field_renderer
+from .liquid import inks, surface, tide_of, web_time
 from .momentum import light_share
 
 
 FIELD_HALO_MODES = (
     ("neon", "Neon", "A glass tube just inside the bezel with a white-hot filament. It strikes on when a song starts."),
-    ("liquid", "Liquid", "Glossy drops of light cling to the edges, drift, pinch off and merge, mixing your two colours."),
+    ("liquid", "Liquid", "Water held to the edges of your screen: slow swells, hanging drops and ripples when the beat lands."),
 )
 FIELD_HALO_IDS = frozenset(spec[0] for spec in FIELD_HALO_MODES)
 
@@ -32,8 +33,6 @@ _LOOP_SECONDS = 26.28       # one phase loop at the default motion speed
 _CPU_PIXEL_BUDGET = 60_000  # NumPy fallback: rendered pixels per frame across the four strips
 _GPU_PIXEL_BUDGET = 2_500_000
 _TABLE = 4096               # perimeter samples for colour and striation tables
-_DROP_SPEED = (1, -1, 2, -1, 1, -2, 1, -1, 2, 1, -2, -1, 1, -1, 2, -1, 1, -2, 1, 1, -1, 2, -1, -2)
-_DROP_RISE = (2, 3, 2, 4, 3, 2, 3, 4, 2, 5, 3, 4, 3, 2, 4, 3, 5, 2, 3, 4, 2, 3, 5, 4)
 # Neon's four tubes (top, right, bottom, left) behave like tubelights that
 # sometimes fail to start: a random group goes dark, flashes a few times and
 # catches, taking a random time. Starts land on the song: on its lyric lines
@@ -45,13 +44,10 @@ _WORD_START_GAP = 1.4       # seconds between start points inside one line
 _FREE_START_SPACING, _FREE_START_CHANCE = 2.8, .75
 _PREVIEW_START_SPACING = 2.5
 _START_LONGEST = 4.6        # longest struggle, per-tube stretch, delay and one late dip
-# One drop per this much rim (px), 8 to 24 drops, so their light per length of
-# edge is the same on every screen size, as the other modes' light is.
-_DROP_SPACING = 284.
 # Calibrated against the original modes so the same intensity, rim width, glow
 # spread and glow opacity give the same light.
 NEON_TUBE, NEON_FILAMENT, NEON_GLASS, NEON_WHITE, NEON_GLOW, NEON_HAZE = .85, .7, .7, .5, .55, .45
-LIQUID_FILM, LIQUID_DROP_LENGTH, LIQUID_DROP_GROWTH, LIQUID_BODY, LIQUID_GLOW = 1., 46., .3, .35, 1.35
+LIQUID_BODY, LIQUID_WEB, LIQUID_LINE, LIQUID_GLOW = .38, .33, .48, .44
 
 
 def _unit_vector(*values):
@@ -59,7 +55,7 @@ def _unit_vector(*values):
     return vector / np.linalg.norm(vector)
 
 
-# Liquid's wet-gel lighting: a key light from the upper left, a faint second one.
+# Liquid's lighting: a key light from the upper left, a faint second one.
 _KEY = _unit_vector(-.45, -.65, .62)
 _SHINE = _unit_vector(*(_KEY + np.array((0., 0., 1.), dtype=np.float32)))
 _SHINE2 = _unit_vector(*(_unit_vector(.55, .5, .66) + np.array((0., 0., 1.), dtype=np.float32)))
@@ -115,27 +111,6 @@ def _knee(value):
     return value
 
 
-def _rim_point(w, h, s, depth):
-    """Point and clockwise tangent at perimeter fraction s, depth pixels inside the rim."""
-    r = min(_RADIUS, min(w, h) / 4)
-    straight_w, straight_h = w - 2 * r, h - 2 * r
-    arc = math.pi * r / 2
-    distance = (s % 1.) * (2 * (straight_w + straight_h) + 4 * arc)
-    straights = ((r, 0., 1, 0, 0, 1, straight_w), (w, r, 0, 1, -1, 0, straight_h),
-                 (w - r, h, -1, 0, 0, -1, straight_w), (0., h - r, 0, -1, 1, 0, straight_h))
-    corners = ((w - r, r, -math.pi / 2), (w - r, h - r, 0.), (r, h - r, math.pi / 2), (r, r, math.pi))
-    for (x, y, dx, dy, nx, ny, size), (cx, cy, angle) in zip(straights, corners):
-        if distance <= size:
-            return x + dx * distance + nx * depth, y + dy * distance + ny * depth, dx, dy
-        distance -= size
-        if distance <= arc:
-            theta = angle + distance / r
-            return (cx + (r - depth) * math.cos(theta), cy + (r - depth) * math.sin(theta),
-                    -math.sin(theta), math.cos(theta))
-        distance -= arc
-    return r, depth, 1., 0.
-
-
 def strip_layout(w, h, band, scale):
     """The four edge strips in render pixels: scales and (c0, c1, r0, r1) blocks.
 
@@ -189,7 +164,7 @@ def _geometry(w, h, band, scale):
         strips.append(dict(
             rect=QRectF(c0 / sx, r0 / sy, (c1 - c0) / sx, (r1 - r0) / sy), xs=xs, ys=ys,
             depth=depth, cover=np.clip(.5 - sdf * min(sx, sy), 0., 1.),
-            d_h=d_h, d_v=d_v, grad_x=grad_x.astype(np.float32), grad_y=grad_y.astype(np.float32),
+            d_h=d_h, d_v=d_v, e_h=dh, e_v=dv, grad_x=grad_x.astype(np.float32), grad_y=grad_y.astype(np.float32),
             i_h=(s_h / length * _TABLE).astype(np.int32) % _TABLE,
             i_v=(s_v / length * _TABLE).astype(np.int32) % _TABLE,
             tube_h=np.where(top, 0, 2).astype(np.int8), tube_v=np.where(left, 3, 1).astype(np.int8),
@@ -228,22 +203,6 @@ def _neon_profiles(w, h, band, scale, rim):
                 *hazes)
         profiles.append(sides)
     return tuple(profiles)
-
-
-@lru_cache(maxsize=6)
-def _liquid_film(w, h, band, scale, rim):
-    """The thin film clinging to the rim, and its slope, for each strip.
-
-    It is about as thick as the other modes' crisp rim at the same rim width.
-    """
-    _, _, strips = _geometry(w, h, band, scale)
-    thickness = max(1.5, rim * LIQUID_FILM)
-    films = []
-    for strip in strips:
-        film = np.exp(-(strip["depth"] - thickness) / (.07 * band)).astype(np.float32)
-        slope = film * (-1. / (.07 * band))
-        films.append((film, slope * strip["grad_x"], slope * strip["grad_y"]))
-    return tuple(films)
 
 
 def _song_seed(key):
@@ -421,88 +380,92 @@ def _neon(geometry, profiles, w, phase, a, b, proportion, beat, music, opacity, 
     return lights
 
 
-def _drops(w, h, band, phase, beat, a, b, proportion):
-    r = min(_RADIUS, min(w, h) / 4)
-    length = 2 * (w + h - 4 * r) + _TAU * r
-    count = max(8, min(len(_DROP_SPEED), round(length / _DROP_SPACING)))
-    stretch = length / count / _DROP_SPACING
-    drops = []
-    for i in range(count):
-        s = i / count + .05 * _hash(i) + _DROP_SPEED[i] * phase
-        # Mostly clinging; now and then a drop leans inward far enough to pinch off.
-        lean = (.5 + .5 * math.sin(_TAU * (_DROP_RISE[i] * phase + _hash(i + 7)))) ** 3
-        depth = band * (.1 + .32 * lean + .18 * beat * _hash(i + 5))
-        x, y, tx, ty = _rim_point(w, h, s, depth)
-        size = .8 + .45 * _hash(i + 3)
-        # Drops lengthen more slowly than they deepen, so the light grows with the
-        # glow spread about as the other modes' spill does.
-        along = LIQUID_DROP_LENGTH * stretch * (band / 40.) ** LIQUID_DROP_GROWTH
-        drops.append((x, y, tx, ty, along * size * (1. + .12 * beat), band * .27 * size * (1. + .22 * beat),
-                      1.8 + .4 * _hash(i + 9), a if _hash(i * .618 + 2) < proportion else b, s % 1.))
-    return drops
+def _water(w, h, band, time, heave, ripples, proportion):
+    """Liquid's table round the rim, one row per sample: height, slope and share of the second colour."""
+    height, slope = surface(w, h, band, time, heave, ripples)
+    amount = _palette_amount(inks(time), proportion, .16)
+    return np.column_stack((height, slope, amount, np.zeros_like(height))).astype(np.float32)
 
 
-def _liquid(geometry, films, drops, band, a, b, beat, music, opacity):
+def _around(table):
+    """The water table at every perimeter sample the strips look up, joined up across the seam."""
+    count = len(table)
+    at = (np.arange(_TABLE, dtype=np.float32) + .5) / _TABLE * count
+    return [np.interp(at, np.arange(-1, count + 1) + .5, np.r_[column[-1], column, column[0]]).astype(np.float32)
+            for column in table.T[:3]]
+
+
+def _web(u, d, length, band, time):
+    """Two crossing trains of small waves. Light gathers in folds where they cancel, running with the surface."""
+    first = (_TAU * round(length / 620.) * u + 8. / band * d
+             + 1.7 * np.sin(_TAU * round(length / 410.) * u + .45 * time) - .35 * time)
+    second = (-_TAU * round(length / 470.) * u + 6. / band * d
+              + 1.4 * np.sin(_TAU * round(length / 290.) * u - .4 * time) + .25 * time)
+    return first, second
+
+
+def _liquid(geometry, water, band, a, b, beat, music, opacity, rim, time):
+    """The water in units of its own colour at full energy, and that energy, per strip."""
     length, _, strips = geometry
-    # Colour flows along the rim from each drop; far from every drop the film
-    # settles on an even mix rather than switching colour abruptly.
-    along = (np.arange(_TABLE, dtype=np.float32) + .5) / _TABLE * length
-    calm = .002
-    paint = np.repeat(((a + b) * .5 * calm)[None, :], _TABLE, axis=0)
-    total = np.full(_TABLE, calm, dtype=np.float32)
-    for x, y, tx, ty, along_size, _, strength, colour, s in drops:
-        gap = (along - s * length + length / 2) % length - length / 2
-        weight = strength * np.exp(-.5 * (gap / (1.6 * along_size)) ** 2)
-        paint += weight[:, None] * colour
-        total += weight
-    table, table_energy = _normalised((paint / total[:, None]).astype(np.float32))
-    gloss = band * .32
-    # The drops are this mode's glow, so glow opacity sets how strongly they shine.
-    body_gain = (LIQUID_BODY + (1. - LIQUID_BODY) * opacity) * (.85 + .3 * beat if music else 1.)
+    height, slope, amount = _around(water)
+    table, table_energy = _normalised((a + (b - a) * amount[:, None]).astype(np.float32))
+    gain = .85 + .3 * beat if music else 1.
+    fillet = .16 * band
+    fill = .2 + 1.2 * opacity  # the glow opacity thins the water as well as the glow outside it
     lights = []
-    for strip, (film, film_x, film_y) in zip(strips, films):
-        field, slope_x, slope_y = film.copy(), film_x.copy(), film_y.copy()
-        xs, ys, sx, sy = strip["xs"], strip["ys"], strip["sx"], strip["sy"]
-        for x, y, tx, ty, size_a, size_b, strength, _, _ in drops:
-            reach = 3. * size_a
-            c_lo, c_hi = np.searchsorted(xs, (x - reach, x + reach))
-            r_lo, r_hi = np.searchsorted(ys, (y - reach, y + reach))
-            if c_hi <= c_lo or r_hi <= r_lo:
-                continue
-            dx = xs[c_lo:c_hi][None, :] - x
-            dy = ys[r_lo:r_hi][:, None] - y
-            along_d = dx * tx + dy * ty
-            across = dy * tx - dx * ty
-            g = strength * np.exp(-.5 * (along_d * along_d / (size_a * size_a) + across * across / (size_b * size_b)))
-            pull_a, pull_b = -along_d / (size_a * size_a) * g, -across / (size_b * size_b) * g
-            field[r_lo:r_hi, c_lo:c_hi] += g
-            slope_x[r_lo:r_hi, c_lo:c_hi] += pull_a * tx - pull_b * ty
-            slope_y[r_lo:r_hi, c_lo:c_hi] += pull_a * ty + pull_b * tx
-        light = np.zeros(field.shape + (3,), dtype=np.float32)
-        energy_v = table_energy[strip["i_v"]]
-        light_energy = energy_v + (table_energy[strip["i_h"]] - energy_v) * strip["w_h"]
-        lit = field > .02
-        if lit.any():
-            f = field[lit]
-            gx, gy = slope_x[lit], slope_y[lit]
-            inside = np.clip((f - 1.) / np.maximum(np.hypot(gx, gy), 1e-4) + .5, 0., 1.)
-            # Wet-gel shading: the field's slope is the surface normal.
-            nx, ny = -gx * gloss, -gy * gloss
-            nz = 1. / np.sqrt(nx * nx + ny * ny + 1.)
-            nx, ny = nx * nz, ny * nz
-            diffuse = np.maximum(nx * _KEY[0] + ny * _KEY[1] + nz * _KEY[2], 0.)
-            spec = np.maximum(nx * _SHINE[0] + ny * _SHINE[1] + nz * _SHINE[2], 0.) ** 46
-            spec2 = np.maximum(nx * _SHINE2[0] + ny * _SHINE2[1] + nz * _SHINE2[2], 0.) ** 90
-            rim = (1. - nz) ** 2
-            w_h = strip["w_h"][lit][:, None]
-            near_v = table[strip["i_v"][lit]]
-            colour = near_v + (table[strip["i_h"][lit]] - near_v) * w_h
-            energy = colour.max(axis=1, keepdims=True)
-            body = ((colour * (.66 + .34 * diffuse)[:, None] + _whiten(colour, energy, .5) * (rim * .4)[:, None])
-                    * body_gain + energy * (spec * .85 + spec2 * .35)[:, None])
-            glow = colour * (LIQUID_GLOW * opacity * np.clip(f, 0., 1.) ** 2 * (1. - inside))[:, None]
-            light[lit] = body * inside[:, None] + glow
-        lights.append((light, light_energy))
+    for strip in strips:
+        # Plain distances to the two edges: the fillet does its own rounding, and rounding twice notches the corner.
+        i_h, i_v, d_h, d_v = strip["i_h"], strip["i_v"], strip["e_h"], strip["e_v"]
+        # How far inside the water each pixel is, seen from the horizontal and the vertical
+        # edge. The two pools join with a rounded fillet, as water does in a corner.
+        g_h, g_v = height[i_h] - d_h, height[i_v] - d_v
+        inner = np.maximum(g_h, g_v) + fillet * np.log1p(np.exp(-np.abs(g_h - g_v) / fillet))
+        w_h = 1. / (1. + np.exp(np.clip((g_v - g_h) / fillet, -60., 60.)))
+        w_v = 1. - w_h
+        # Inward (and clockwise) directions of the nearest edges.
+        down = np.where(strip["tube_h"] == 0, 1., -1.).astype(np.float32)
+        across = np.where(strip["tube_v"] == 3, 1., -1.).astype(np.float32)
+        grad_x = w_h * down * slope[i_h] - w_v * across
+        grad_y = -w_h * down - w_v * across * slope[i_v]
+        steep = np.hypot(grad_x, grad_y) + 1e-4
+        inside = np.clip(inner / steep * min(strip["sx"], strip["sy"]) + .5, 0., 1.)
+        share = strip["w_h"]
+        colour = table[i_v] + (table[i_h] - table[i_v]) * share[..., None]
+        energy = table_energy[i_v] + (table_energy[i_h] - table_energy[i_v]) * share
+        # The glow has died away by the end of the glow spread, so the band never shows its own outline.
+        away = np.clip(1. - np.maximum(strip["depth"], 0.) / band, 0., 1.)
+        halo = np.exp(np.minimum(inner, 0.) / (.3 * band)) * away * away * (3. - 2. * away)
+        field = (colour * (LIQUID_GLOW * opacity * gain * halo * (1. - inside))[..., None]).astype(np.float32)
+        # Most of the band is dry, so only the wet pixels are shaded as water.
+        wet = np.flatnonzero(inside)
+        pick = lambda values: values.reshape(-1)[wet]
+        i_h, i_v, d_h, d_v, w_h, w_v = (pick(v) for v in (i_h, i_v, d_h, d_v, w_h, w_v))
+        inner, steep, down, across = (pick(v) for v in (inner, steep, down, across))
+        deep = np.clip(inner / (height[i_v] * w_v + height[i_h] * w_h), 0., 1.)
+        bead = np.sqrt(deep * (2. - deep))
+        first_h, second_h = _web(i_h / _TABLE, d_h, length, band, time)
+        first_v, second_v = _web(i_v / _TABLE, d_v, length, band, time)
+        crossing = (np.sin(first_v) + np.sin(second_v)) * w_v + (np.sin(first_h) + np.sin(second_h)) * w_h
+        web = np.exp(-crossing * crossing / .16) * bead
+        # The surface curls over at its edge and is otherwise ruffled by the small waves.
+        curl = 1.5 * (1. - deep) ** 2 / steep
+        ruffle_h, ruffle_v = .2 * np.cos(first_h) * w_h * bead, .2 * np.cos(first_v) * w_v * bead
+        n_x = -pick(grad_x) * curl + down * ruffle_h + across * ruffle_v
+        n_y = -pick(grad_y) * curl + down * ruffle_h - across * ruffle_v
+        n_z = 1. / np.sqrt(n_x * n_x + n_y * n_y + 1.)
+        n_x, n_y = n_x * n_z, n_y * n_z
+        diffuse = np.maximum(n_x * _KEY[0] + n_y * _KEY[1] + n_z * _KEY[2], 0.)
+        spec = np.maximum(n_x * _SHINE[0] + n_y * _SHINE[1] + n_z * _SHINE[2], 0.) ** 46
+        spec2 = np.maximum(n_x * _SHINE2[0] + n_y * _SHINE2[1] + n_z * _SHINE2[2], 0.) ** 90
+        line = np.exp(-((inner - 1.5) / 1.3) ** 2)
+        edge = np.exp(-(pick(strip["depth"]) / (rim * 1.1)) ** 2)
+        ink = colour.reshape(-1, 3)[wet]
+        peak = ink.max(axis=1, keepdims=True)
+        body = (ink * (LIQUID_BODY * (.5 + .5 * diffuse) * gain * fill + .45 * edge)[:, None]
+                + _whiten(ink, peak, .4) * ((LIQUID_WEB * web + LIQUID_LINE * line) * gain * fill)[:, None]
+                + peak * ((spec * 1.05 + spec2 * .35) * fill)[:, None])
+        field.reshape(-1, 3)[wet] += (body * pick(inside)[:, None]).astype(np.float32)
+        lights.append((field, energy))
     return lights
 
 
@@ -514,8 +477,8 @@ def _cpu_images(light, scale):
         lights = _neon(geometry, _neon_profiles(w, h, band, scale, light["rim"]), w, light["phase"], light["a"],
                        light["b"], light["mix"], light["beat"], light["music"], light["opacity"], light["levels"])
     else:
-        lights = _liquid(geometry, _liquid_film(w, h, band, scale, light["rim"]), light["drops"], band, light["a"],
-                         light["b"], light["beat"], light["music"], light["opacity"])
+        lights = _liquid(geometry, light["water"], band, light["a"], light["b"], light["beat"], light["music"],
+                         light["opacity"], light["rim"], light["time"])
     images = []
     for strip, (field, energy) in zip(geometry[2], lights):
         # Highlights roll off in the colour's own units, then take its energy and the
@@ -553,6 +516,7 @@ def paint_field_glow(p, w, h, c, mode, phase=0., beat=0., music=False, strength=
     a = _light_colour(getattr(c, "halo_primary", c.primary), getattr(c, "primary_brightness", 100))
     b = _light_colour(getattr(c, "halo_secondary", c.secondary), getattr(c, "secondary_brightness", 100))
     proportion = light_share(c, float(a.max()), float(b.max()))
+    tide, heave, ripples = tide_of(c, phase, _LOOP_SECONDS) if mode == "liquid" else (0., 0., ())
     # A paused song holds its frame, like every other halo light; previews have no track and always move.
     playing = getattr(getattr(c, "track", None), "playing", True)
     motion = playing and not getattr(c, "reduced_motion", False) and getattr(c, "halo_animation", "flow") != "still"
@@ -566,8 +530,10 @@ def paint_field_glow(p, w, h, c, mode, phase=0., beat=0., music=False, strength=
         levels=(_tube_levels(*_neon_timeline(c, phase), motion, struck_since, beat if music else 0., bool(music))
                 if mode == "neon" else np.ones(4)),
         calibration=(NEON_TUBE, NEON_FILAMENT, NEON_GLASS, NEON_WHITE, NEON_GLOW, NEON_HAZE,
-                     LIQUID_FILM, LIQUID_BODY, LIQUID_GLOW),
-        drops=_drops(w, h, band, phase, beat if music else 0., a, b, proportion) if mode == "liquid" else None)
+                     LIQUID_BODY, LIQUID_WEB, LIQUID_LINE, LIQUID_GLOW),
+        # The colours keep their shares: water that surged on every beat would look like it was racing.
+        time=web_time(tide), water=(_water(w, h, band, tide, heave, ripples, max(0., min(1., getattr(c, "color_mix", 60) / 100)))
+                          if mode == "liquid" else None))
     dpr = max(1., p.device().devicePixelRatioF())
     drawn = None
     renderer = shared_field_renderer()

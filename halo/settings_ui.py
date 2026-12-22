@@ -14,8 +14,10 @@ from .models import Lyrics, parse_lrc, DEMO_LRC, floating_geometry
 from .widgets import LyricCanvas, tint
 from .lens import lens_status_text
 from .glow import HALO_MODES, paint_edge_glow
+from .code_lyrics import PAGE_COVER, fills, paint_editor_ground
+from .liquid import Tide, water_rate
 from .momentum import Momentum, momentum_rate
-from .lyric_rendering import LYRIC_STYLES
+from .lyric_rendering import LYRIC_STYLES, canonical_lyric_style
 from .immersive import IMMERSIVE_SCENES
 from .color_controls import LightControls
 from .frontend import ModeTile, ElidedLabel, action, text_label, selector
@@ -27,6 +29,7 @@ from .theme import hexc, pick, style, painted_icon, APPEARANCES
 from .mini_player import MINI_STYLES
 from .updates import AUTO_UPDATE_HINT
 from .scene_extras import COMPACT_CREDITS, extra_scene_layout, paint_extra_scene
+from .scene_rooms import paint_backdrop
 
 
 STUDIO_STYLE = """
@@ -314,6 +317,7 @@ class PreviewController:
         self.motion_time = 0.
         self.motion_phase = 0.
         self.momentum = Momentum()
+        self.sample_tide = Tide()
         self.position = 8.
         self.last = time.monotonic()
 
@@ -350,6 +354,10 @@ class PreviewController:
     def surge(self):
         return self.c.surge if self.live else self.momentum.surge
 
+    @property
+    def tide(self):
+        return self.c.tide if self.live else self.sample_tide
+
     def advance(self):
         now = time.monotonic()
         elapsed = min(.08, max(0., now - self.last))
@@ -357,10 +365,14 @@ class PreviewController:
         moving = self.uses_sample or not self.c.track.connected or self.c.track.playing
         if not self.c.reduced_motion and moving:
             self.motion_time += elapsed
+            # Without music, a sample beat every half second, fading like the detector's hits.
+            beat = math.exp(-(self.motion_time % .5) / .08)
+            if not self.live:
+                self.sample_tide.step(elapsed, water_rate(self.c),
+                                      beat if self.c.halo_animation in ("music", "momentum") else 0.)
             if self.c.halo_animation == "momentum":
                 if not self.live:
-                    # Without music, a sample beat every half second, fading like the detector's hits.
-                    self.momentum.step(elapsed, math.exp(-(self.motion_time % .5) / .08))
+                    self.momentum.step(elapsed, beat)
                 rate = momentum_rate(self.c.motion_speed, self.surge)
             elif self.c.halo_animation != "still":
                 rate = self.c.motion_speed / 45 / 26.28
@@ -457,6 +469,12 @@ class PreviewScreen(QWidget):
 
     def lyrics(self, p, rect, scene="lyrics", floating=False, alignment="center"):
         canvas = self.floating_words if floating else self.words
+        layout = extra_scene_layout(scene, 1000, 625) or {}
+        page = not floating and fills(canonical_lyric_style(self.c.lyric_style), scene, layout.get("words_only", False))
+        if page:
+            rect = QRectF(0, 0, 1000, 625)
+            paint_editor_ground(p, rect, self.proxy, PAGE_COVER.get(scene, 1.))
+        canvas.set_full_bleed(page)
         canvas.scene_mode = scene
         canvas.resize(round(rect.width()), round(rect.height()))
         canvas.set_alignment(alignment)
@@ -474,7 +492,8 @@ class PreviewScreen(QWidget):
         p.setClipPath(path)
         p.scale(self.width() / 1000., self.height() / 625.)
         p.fillRect(QRectF(0, 0, 1000, 625), QColor("#0b0c11"))
-        painted = self.section == "scenes" and self.background.paint(p, QRectF(0, 0, 1000, 625), self.proxy.motion_time)
+        painted = self.section == "scenes" and paint_backdrop(p, QRectF(0, 0, 1000, 625), self.c.immersive_mode,
+                                                              self.background, self.proxy.motion_time)
         if not painted:
             for x, y, colour in ((220, 430, self.c.secondary), (860, 110, self.c.primary)):
                 gradient = QRadialGradient(x, y, 680)
@@ -507,7 +526,7 @@ class PreviewScreen(QWidget):
                 self.lyrics(p, QRectF(40, 40, 920, 545))
         elif extra_scene_layout(scene, 1000, 625) is not None:
             layout = extra_scene_layout(scene, 1000, 625)
-            paint_extra_scene(p, 1000, 625, self.proxy, scene, self.proxy.motion_time, bool(painted))
+            paint_extra_scene(p, 1000, 625, self.proxy, scene, self.proxy.motion_time, painted)
             words_only = layout.get("words_only", False)
             if not words_only and not layout.get("paints_cover"):
                 self.cover(p, QRectF(layout["cover"]))

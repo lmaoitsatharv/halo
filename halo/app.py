@@ -42,9 +42,11 @@ from .immersive import Immersive, IMMERSIVE_SCENES
 from .glow import HALO_MODES
 from .lens import shutdown_lens
 from .glow_field_gpu import shutdown_field_renderer
+from .water import shutdown_water_renderer
 from .lyric_rendering import LYRIC_STYLES, LYRIC_STYLE_ALIASES, canonical_lyric_style
 from .mode_catalog import MODE_FIELDS, all_modes, find_mode, read_collection
 from .palette import PaletteTransition, valid_colour, readable_accent, envelope, artwork_light_colours
+from .liquid import Tide, water_rate
 from .momentum import Momentum
 from .backgrounds import (BACKGROUND_DEFAULTS, BACKGROUND_PRESETS, BACKGROUND_RANGES,
                           validate_background_file)
@@ -204,6 +206,7 @@ class Controller(QObject):
         self.pulse = 0.0
         # Momentum's push, 0 at rest and 1 at the crest of a beat.
         self.momentum = Momentum()
+        self.tide = Tide()
         self.surge = 0.0
         self.error = ""
         self.audio = AudioMeter()
@@ -586,6 +589,7 @@ class Controller(QObject):
             self.reactive = value in AUDIO_ANIMATIONS
             self.settings.setValue("reactive", self.reactive)
             self.momentum.reset()
+            self.tide.reset()
             self.surge = 0.
         elif name == "reactive":
             if not value:
@@ -775,6 +779,8 @@ class Controller(QObject):
                 self.pulse = envelope(self.pulse, target, elapsed)
             if self.halo_animation == "momentum":
                 self.surge = self.momentum.step(elapsed, accent)
+            if self.track.connected and self.track.playing:
+                self.tide.step(elapsed, water_rate(self), accent)
 
     def close(self):
         self.timer.stop()
@@ -792,6 +798,7 @@ class Controller(QObject):
         self.settings.sync()
         shutdown_lens()
         shutdown_field_renderer()
+        shutdown_water_renderer()
 
 
 class LyricChoiceDialog(QDialog):

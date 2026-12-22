@@ -175,6 +175,23 @@ class BackgroundSettingsTests(unittest.TestCase):
         self.studio.select(0, animate=False)
         self.assertEqual(before, screen.grab().toImage())
 
+    def test_reflection_wallpaper_preview_shows_your_image_under_its_water(self):
+        self.c.set("reduced_motion", True)
+        self.c.set("immersive_mode", "water")
+        self.open_backgrounds()
+        screen = self.studio.preview.scene
+        without = screen.grab().toImage()
+        for name in ("dim", "blur", "tint", "vignette"):
+            self.c.set("background_" + name, 0)
+        self.c.set_background_file(str(self.image), "image")
+        self.app.processEvents()
+        shown = screen.grab().toImage()
+        self.assertNotEqual(without, shown)
+        # Blue at the top left and red at the top right, as in the image itself.
+        left, right = (QColor(shown.pixel(shown.width() * x // 10, shown.height() // 8)) for x in (1, 9))
+        self.assertGreater(left.blue(), left.red())
+        self.assertGreater(right.red(), right.blue())
+
     def test_preview_releases_renderer_when_hidden_or_leaving_immersive_settings(self):
         self.open_backgrounds()
         self.c.set_background_file(str(self.image), "image")
@@ -229,7 +246,7 @@ class BackgroundSettingsTests(unittest.TestCase):
         self.assertTrue(page.viewport().rect().contains(self.studio.background_motion_note.mapTo(page.viewport(), self.studio.background_motion_note.rect().center())))
         self.studio.select(2, animate=False)
         styles = [tile for tile in self.studio.mode_tiles if tile.setting == "lyric_style"]
-        self.assertEqual(len(styles), 3)
+        self.assertEqual(len(styles), 5)
         self.assertIn("ship_visual", {tile.mode_id for tile in styles})
         for tile in styles:
             self.assertGreaterEqual(tile.width(), 130)

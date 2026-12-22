@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (QAbstractButton, QDialog, QFrame, QGridLayout,
     QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea, QSizePolicy,
     QSplitter, QVBoxLayout, QWidget)
 
+from .code_lyrics import PAGE_COVER, fills, paint_editor_ground
 from .glow import paint_halo_preview
 from .lyric_rendering import canonical_lyric_style, card_position
 from .mode_catalog import all_modes, find_mode, MODE_TITLES
@@ -316,6 +317,10 @@ class StyleCard:
 
     def paint(self, p, rect):
         CARD_CLOCK.tick(advance=not self.proxy.reduced_motion)
+        page = fills(self.proxy.lyric_style, "lyrics")
+        if page:
+            paint_editor_ground(p, rect, self.proxy)      # inside the card's own rounded corners
+        self.words.set_full_bleed(page)
         self.words.resize(round(rect.width() * CARD_SCALE), round(rect.height() * CARD_SCALE))
         p.save()
         p.translate(rect.topLeft())
@@ -395,6 +400,15 @@ class ModePreview(QWidget):
         p.restore()
 
     def _lyrics(self, p, rect, scene="lyrics", alignment="center"):
+        layout = extra_scene_layout(scene, 1000, 625) or {}
+        page = fills(self.words.controller.lyric_style, scene, layout.get("words_only", False))
+        if page:
+            # The whole card, past the 1000 x 625 stage it is centred on.
+            scale = min(self.width() / 1000., self.height() / 625.)
+            w, h = self.width() / scale, self.height() / scale
+            rect = QRectF((1000 - w) / 2, (625 - h) / 2, w, h)
+            paint_editor_ground(p, rect, self.proxy, PAGE_COVER.get(scene, 1.))
+        self.words.set_full_bleed(page)
         self.words.scene_mode = scene
         self.words.set_alignment(alignment)
         self.words.resize(max(1, round(rect.width())), max(1, round(rect.height())))

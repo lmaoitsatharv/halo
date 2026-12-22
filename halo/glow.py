@@ -368,6 +368,8 @@ def paint_halo_preview(p, rect, c, mode=None, motion_time=None, *, motion_phase=
         halo_mode=mode or getattr(c, "halo_mode", "orbit"),
         halo_animation=getattr(c, "halo_animation", "flow"),
         surge=getattr(c, "surge", 0.),
+        # A thumbnail given its own time runs on that, not on the desktop water's clock.
+        tide=getattr(c, "tide", None) if motion_time is None else None,
         motion_speed=getattr(c, "motion_speed", 45),
         motion_time=getattr(c, "motion_time", 0.) if motion_time is None else motion_time,
         reduced_motion=getattr(c, "reduced_motion", False),

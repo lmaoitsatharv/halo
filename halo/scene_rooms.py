@@ -1,4 +1,4 @@
-"""Rooms built from the song itself: Flow, Flow lyrics, Vinyl and Horizon.
+"""Rooms built from the song itself: Flow, Flow lyrics, Vinyl, Horizon and Reflection wallpaper.
 
 Each follows the scene contract in scene_extras: a layout of native child
 rectangles plus a painter for everything behind them, so the Immersive room,
@@ -6,6 +6,7 @@ the Modes library and the Settings preview all show the real room.
 Nothing here is decoration for its own sake: the colours come from the cover,
 the motion stops when the music stops, the swell follows the music when Halo
 is listening, and Vinyl's tonearm and Horizon's sun follow the song's progress.
+Reflection wallpaper, a picture under a moving water surface, is painted by water.py.
 """
 from collections import OrderedDict
 import math
@@ -16,6 +17,7 @@ from PySide6.QtGui import (QColor, QConicalGradient, QFont, QImage, QLinearGradi
                           QPainterPath, QPen, QPixmap, QRadialGradient)
 
 from .room_light import (CoverField, _artwork_image, colour, mix, paint_grain, progress, swell, vivid)
+from .water import paint_water
 
 
 ROOM_SCENES = (
@@ -23,6 +25,7 @@ ROOM_SCENES = (
     ("flow_lyrics", "Flow lyrics", "Just the words, on Flow's river of colour poured from your cover."),
     ("vinyl", "Vinyl", "A turntable up close with its sleeve beside it: your cover turns on the label and the tonearm follows the song."),
     ("horizon", "Horizon", "A sun in your song's colours sets over still water as the song plays."),
+    ("water", "Reflection wallpaper", "Your cover under slow, moving water, or your own image or video when Background is on."),
 )
 
 ROOM_CAPTIONS = {
@@ -30,11 +33,14 @@ ROOM_CAPTIONS = {
     "flow_lyrics": "JUST THE WORDS, IN COLOUR",
     "vinyl": "ON THE TURNTABLE",
     "horizon": "TILL THE SUN GOES DOWN",
+    "water": "THE COVER, UNDER WATER",
 }
 
 RPM = 8  # A slow, calm turn (one every 7.5 s); a real 33⅓ looked hurried on screen.
 # Rooms that are whole scenes, so your own Background (image, video or cover) does not show in them.
 OWN_BACKDROP = frozenset({"vinyl", "horizon"})
+# Rooms that show your Background through something of their own, so they are handed it instead of painted over it.
+THROUGH_BACKDROP = frozenset({"water"})
 
 
 def _body(w, h):
@@ -42,6 +48,15 @@ def _body(w, h):
     top = 92 if h < 720 else 108
     bottom = max(top + 120, h - (140 if h < 720 else 164))
     return margin, top, bottom, bottom - top
+
+
+def paint_backdrop(p, rect, scene, background, phase):
+    """Your own Background in this room: painted now, or handed on for the room to show. False when there is none."""
+    if scene in OWN_BACKDROP:
+        return False
+    if scene in THROUGH_BACKDROP:
+        return background.plate(rect, phase) or False
+    return background.paint(p, rect, phase)
 
 
 def _rect(x, y, width, height):
@@ -80,6 +95,19 @@ def _flow_lyrics_layout(w, h):
     """Flow with only the words: no cover or credits, the lyrics wide across the middle as in Lyrics only."""
     margin, top, bottom, body = _body(w, h)
     width = min(1160, w - 2 * margin - 36)
+    x = (w - width) / 2
+    return {
+        "canvas": _rect(x, top + 8, width, body - 16),
+        "status": _rect(x + 8, bottom - 22, width - 16, 18),
+        "alignment": "center",
+        "words_only": True,
+    }
+
+
+def _water_layout(w, h):
+    """Only the words, as in Flow lyrics, kept a little inside its width so the picture shows on both sides."""
+    margin, top, bottom, body = _body(w, h)
+    width = min(1120, w - 2 * margin - 96)
     x = (w - width) / 2
     return {
         "canvas": _rect(x, top + 8, width, body - 16),
@@ -155,7 +183,8 @@ def _horizon_layout(w, h):
     }
 
 
-LAYOUTS = {"flow": _flow_layout, "flow_lyrics": _flow_lyrics_layout, "vinyl": _vinyl_layout, "horizon": _horizon_layout}
+LAYOUTS = {"flow": _flow_layout, "flow_lyrics": _flow_lyrics_layout, "vinyl": _vinyl_layout, "horizon": _horizon_layout,
+           "water": _water_layout}
 
 
 def room_layout(scene, w, h):
@@ -735,11 +764,11 @@ def _horizon(p, w, h, c, phase, layout, backdrop=False):
     paint_grain(p, room)
 
 
-PAINTERS = {"flow": _flow, "flow_lyrics": _flow, "vinyl": _vinyl, "horizon": _horizon}
+PAINTERS = {"flow": _flow, "flow_lyrics": _flow, "vinyl": _vinyl, "horizon": _horizon, "water": paint_water}
 
 
 def paint_room(p, w, h, controller, scene, phase, backdrop=False):
-    """backdrop: your own Background has already been painted underneath."""
+    """backdrop: your own Background, already painted underneath or handed on by paint_backdrop."""
     layout = room_layout(scene, w, h)
     if layout is None:
         return False

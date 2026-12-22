@@ -18,7 +18,7 @@ from PySide6.QtCore import QTimer
 from PySide6.QtGui import (QGuiApplication, QImage, QOffscreenSurface, QOpenGLContext, QSurfaceFormat,
                            QVector2D, QVector3D, QVector4D)
 from PySide6.QtOpenGL import (QOpenGLBuffer, QOpenGLFramebufferObject, QOpenGLFramebufferObjectFormat,
-                              QOpenGLShader, QOpenGLShaderProgram, QOpenGLVersionFunctionsFactory,
+                              QOpenGLShader, QOpenGLShaderProgram, QOpenGLTexture, QOpenGLVersionFunctionsFactory,
                               QOpenGLVersionProfile, QOpenGLVertexArrayObject)
 
 log = logging.getLogger(__name__)
@@ -30,7 +30,6 @@ BUDGET_FRAMES = 40
 RENDER_SCALES = (1., .75, .5)
 MAX_TARGETS = 12
 IDLE_RELEASE_MS = 30_000
-DROPS = 24
 
 VERTEX = """#version 330 core
 void main() {
@@ -44,14 +43,12 @@ uniform vec2 uSize, uOrigin, uScale;
 uniform float uMode, uPhase, uBeat, uMusic, uBand, uRim, uOpacity, uMix, uStrength;
 uniform vec4 uTubes;
 uniform vec3 uA, uB;
-// Calibration shared with the NumPy path: tube, filament, glass, white; glow, haze; film, body, liquid glow.
+// Calibration shared with the NumPy path: tube, filament, glass, white; glow, haze; body, web, line, liquid glow.
 uniform vec4 uNeonA;
 uniform vec2 uNeonB;
-uniform vec3 uLiquid;
-const int DROPS = 24;
-uniform vec4 uDropPos[DROPS];    // centre, clockwise tangent
-uniform vec4 uDropShape[DROPS];  // along, across, strength, perimeter fraction
-uniform vec3 uDropCol[DROPS];
+uniform vec4 uLiquid;
+uniform float uTime;
+uniform sampler2D uWater;  // round the rim: height, slope, share of the second colour
 const float TAU = 6.28318530718;
 
 float radius() { return min(16., min(uSize.x, uSize.y) / 4.); }
@@ -96,67 +93,57 @@ vec4 neon(float u, float d, int tube) {
     return vec4(hot * (filament * stripes * lit) + C * ((glass * stripes + (glow * striation + uNeonB.y * haze) * uOpacity * glowGain) * lit), e);
 }
 
-float rimDepth(vec2 p, out vec2 slope) {
-    float r = radius();
-    vec2 half_ = uSize * .5;
-    vec2 q = abs(p - half_) - (half_ - r);
-    float sdf = length(max(q, 0.)) + min(max(q.x, q.y), 0.) - r;
-    vec2 n = (q.x > 0. && q.y > 0.) ? normalize(q) : (q.x > q.y ? vec2(1., 0.) : vec2(0., 1.));
-    slope = -n * sign(p - half_);
-    return -sdf;
-}
-
-vec3 liquidColour(float u) {
+// Two crossing trains of small waves. Light gathers in folds where they cancel, running with the surface.
+vec2 web(float u, float d) {
     float L = perimeter();
-    float calm = .002;
-    vec3 paint = (uA + uB) * .5 * calm;
-    float total = calm;
-    for (int i = 0; i < DROPS; i++) {
-        float gap = mod(u * L - uDropShape[i].w * L + L * .5, L) - L * .5;
-        float w = uDropShape[i].z * exp(-.5 * pow(gap / (1.6 * uDropShape[i].x), 2.));
-        paint += uDropCol[i] * w;
-        total += w;
-    }
-    return paint / total;
+    return vec2(TAU * floor(L / 620. + .5) * u + 8. / uBand * d
+                    + 1.7 * sin(TAU * floor(L / 410. + .5) * u + .45 * uTime) - .35 * uTime,
+                -TAU * floor(L / 470. + .5) * u + 6. / uBand * d
+                    + 1.4 * sin(TAU * floor(L / 290. + .5) * u - .4 * uTime) + .25 * uTime);
 }
 
-vec4 liquid(vec2 p, float uH, float uV, float wH) {
-    vec2 depthSlope;
-    float depth = rimDepth(p, depthSlope);
-    float film = exp(-(depth - max(1.5, uRim * uLiquid.x)) / (.07 * uBand));
-    float f = film;
-    vec2 grad = film * (-1. / (.07 * uBand)) * depthSlope;
-    for (int i = 0; i < DROPS; i++) {
-        vec2 dp = p - uDropPos[i].xy;
-        vec4 sh = uDropShape[i];
-        // Past three spreads a drop adds nothing visible; the NumPy path stops there too.
-        if (abs(dp.x) > 3. * sh.x || abs(dp.y) > 3. * sh.x) continue;
-        vec2 t = uDropPos[i].zw;
-        float a = dot(dp, t), b = dp.y * t.x - dp.x * t.y;
-        float g = sh.z * exp(-.5 * (a * a / (sh.x * sh.x) + b * b / (sh.y * sh.y)));
-        float pa = -a / (sh.x * sh.x) * g, pb = -b / (sh.y * sh.y) * g;
-        f += g;
-        grad += vec2(pa * t.x - pb * t.y, pa * t.y + pb * t.x);
-    }
-    if (f <= .02) return vec4(0.);
-    // Along the straight edges one side owns the pixel; only corners blend both.
-    vec3 raw = wH > .999 ? liquidColour(uH) : wH < .001 ? liquidColour(uV) : mix(liquidColour(uV), liquidColour(uH), wH);
-    float lightEnergy = energy(raw);
-    if (lightEnergy <= 1e-6) return vec4(0.);
-    float inside = clamp((f - 1.) / max(length(grad), 1e-4) + .5, 0., 1.);
-    vec3 n = normalize(vec3(-grad * (uBand * .32), 1.));
+vec4 liquid(float uH, float uV, float dH, float dV, float depth, float share, bool top, bool left) {
+    vec4 tH = texture(uWater, vec2(uH, .5)), tV = texture(uWater, vec2(uV, .5));
+    float fillet = .16 * uBand;
+    // How far inside the water this pixel is, seen from the horizontal and the vertical edge.
+    // The two pools join with a rounded fillet, as water does in a corner.
+    float gH = tH.x - dH, gV = tV.x - dV;
+    float inner = max(gH, gV) + fillet * log(1. + exp(-abs(gH - gV) / fillet));
+    float wH = 1. / (1. + exp(clamp((gV - gH) / fillet, -60., 60.))), wV = 1. - wH;
+    float down = top ? 1. : -1., across = left ? 1. : -1.;
+    vec2 grad = vec2(wH * down * tH.y - wV * across, -wH * down - wV * across * tV.y);
+    float steep = length(grad) + 1e-4;
+    float inside = clamp(inner / steep * min(uScale.x, uScale.y) + .5, 0., 1.);
+    float deep = clamp(inner / (tV.x * wV + tH.x * wH), 0., 1.);
+    float bead = sqrt(deep * (2. - deep));
+    vec2 webH = web(uH, dH), webV = web(uV, dV);
+    float crossing = (sin(webV.x) + sin(webV.y)) * wV + (sin(webH.x) + sin(webH.y)) * wH;
+    float caustic = exp(-crossing * crossing / .16) * bead;
+    // The surface curls over at its edge and is otherwise ruffled by the small waves.
+    float curl = 1.5 * (1. - deep) * (1. - deep);
+    float ruffleH = .2 * cos(webH.x) * wH * bead, ruffleV = .2 * cos(webV.x) * wV * bead;
+    vec3 n = normalize(vec3(-grad / steep * curl + vec2(down * ruffleH + across * ruffleV,
+                                                       down * ruffleH - across * ruffleV), 1.));
     vec3 key = normalize(vec3(-.45, -.65, .62));
     float diffuse = max(dot(n, key), 0.);
     float spec = pow(max(dot(n, normalize(key + vec3(0., 0., 1.))), 0.), 46.);
     float spec2 = pow(max(dot(n, normalize(normalize(vec3(.55, .5, .66)) + vec3(0., 0., 1.))), 0.), 90.);
-    float rim = pow(1. - n.z, 2.);
-    vec3 C = raw / lightEnergy;
-    float e = energy(C);
-    // The drops are this mode's glow, so glow opacity sets how strongly they shine.
-    float bodyGain = (uLiquid.y + (1. - uLiquid.y) * uOpacity) * (uMusic > .5 ? .85 + .3 * uBeat : 1.);
-    vec3 body = (C * (.66 + .34 * diffuse) + whiten(C, e, .5) * rim * .4) * bodyGain + e * (spec * .85 + spec2 * .35);
-    vec3 glow = C * uLiquid.z * uOpacity * pow(clamp(f, 0., 1.), 2.) * (1. - inside);
-    return vec4(body * inside + glow, lightEnergy);
+    float line = exp(-pow((inner - 1.5) / 1.3, 2.));
+    float edge = exp(-pow(depth / (uRim * 1.1), 2.));
+    vec3 rawH = mix(uA, uB, tH.z), rawV = mix(uA, uB, tV.z);
+    float eH = energy(rawH), eV = energy(rawV);
+    vec3 C = mix(eV > 1e-6 ? rawV / eV : vec3(0.), eH > 1e-6 ? rawH / eH : vec3(0.), share);
+    float peak = energy(C);
+    float gain = uMusic > .5 ? .85 + .3 * uBeat : 1.;
+    float fill = .2 + 1.2 * uOpacity;  // the glow opacity thins the water as well as the glow outside it
+    vec3 body = C * (uLiquid.x * (.5 + .5 * diffuse) * gain * fill + .45 * edge)
+              + whiten(C, peak, .4) * ((uLiquid.y * caustic + uLiquid.z * line) * gain * fill)
+              + peak * ((spec * 1.05 + spec2 * .35) * fill);
+    // The glow has died away by the end of the glow spread, so the band never shows its own outline.
+    float away = clamp(1. - max(depth, 0.) / uBand, 0., 1.);
+    float halo = exp(min(inner, 0.) / (.3 * uBand)) * away * away * (3. - 2. * away);
+    vec3 glow = C * (uLiquid.w * uOpacity * gain * halo * (1. - inside));
+    return vec4(body * inside + glow, mix(eV, eH, share));
 }
 
 void main() {
@@ -181,7 +168,8 @@ void main() {
     if (uMode < .5) {
         V = mix(neon(sV / L, dV, left ? 3 : 1), neon(sH / L, dH, top ? 0 : 2), wH);
     } else {
-        V = liquid(p, sH / L, sV / L, wH);
+        // Plain distances to the two edges: its fillet does its own rounding, and rounding twice notches the corner.
+        V = liquid(sH / L, sV / L, dh, dv, depth, wH, top, left);
     }
     float fade = clamp((uBand - depth) / (.1 * uBand), 0., 1.);
     fade = fade * fade * (3. - 2. * fade);
@@ -215,7 +203,16 @@ class FieldBudget:
 
 
 class FieldRenderer:
-    """Renders the Neon and Liquid strips on an offscreen OpenGL 3.3 context."""
+    """Renders the Neon and Liquid strips on an offscreen OpenGL 3.3 context.
+
+    A light with its own shader (the Water room) subclasses this for the context,
+    the framebuffers, the fast read back and the turn-off-for-good failure path.
+    """
+
+    label = "Halo light field"
+    vertex, vertices = VERTEX, 3
+    fragment = FRAGMENT
+    max_targets = MAX_TARGETS
 
     def __init__(self):
         self.available = False
@@ -224,6 +221,7 @@ class FieldRenderer:
         self._targets = OrderedDict()
         self._buffers = {}
         self._packs = {}
+        self._water = None
         self._context = self._surface = self._gl = self._program = self._vao = None
         self._idle = QTimer()
         self._idle.setSingleShot(True)
@@ -259,8 +257,8 @@ class FieldRenderer:
             if self._gl is None:
                 raise RuntimeError("no OpenGL 3.3 functions")
             self._program = QOpenGLShaderProgram()
-            for kind, source in ((QOpenGLShader.ShaderTypeBit.Vertex, VERTEX),
-                                 (QOpenGLShader.ShaderTypeBit.Fragment, FRAGMENT)):
+            for kind, source in ((QOpenGLShader.ShaderTypeBit.Vertex, self.vertex),
+                                 (QOpenGLShader.ShaderTypeBit.Fragment, self.fragment)):
                 if not self._program.addShaderFromSourceCode(kind, source):
                     raise RuntimeError(f"shader failed: {self._program.log()}")
             if not self._program.link():
@@ -276,7 +274,7 @@ class FieldRenderer:
         """Turn the GPU path off for good and say why, once."""
         self.available = False
         self.reason = reason
-        log.warning("Halo light field GPU renderer is off: %s", reason)
+        log.warning("%s GPU renderer is off: %s", self.label, reason)
         self.release()
 
     def render(self, light, sx, sy, blocks):
@@ -304,10 +302,9 @@ class FieldRenderer:
         return images
 
     def _draw(self, light, sx, sy, blocks):
-        gl, program = self._gl, self._program
         self._vao.bind()
+        program = self._program
         program.bind()
-        gl.glDisable(GL_BLEND)
         program.setUniformValue("uSize", QVector2D(light["w"], light["h"]))
         program.setUniformValue("uScale", QVector2D(sx, sy))
         program.setUniformValue1f("uMode", 0. if light["mode"] == "neon" else 1.)
@@ -317,34 +314,37 @@ class FieldRenderer:
         program.setUniformValue("uTubes", QVector4D(*(float(level) for level in light["levels"])))
         program.setUniformValue("uA", QVector3D(*(float(v) for v in light["a"])))
         program.setUniformValue("uB", QVector3D(*(float(v) for v in light["b"])))
-        tube, filament, glass, white, glow, haze, film, body, liquid_glow = (float(v) for v in light["calibration"])
+        tube, filament, glass, white, glow, haze, body, web, line, liquid_glow = (float(v) for v in light["calibration"])
         program.setUniformValue("uNeonA", QVector4D(tube, filament, glass, white))
         program.setUniformValue("uNeonB", QVector2D(glow, haze))
-        program.setUniformValue("uLiquid", QVector3D(film, body, liquid_glow))
-        drops = light["drops"] or ()
-        for i in range(DROPS):
-            if i < len(drops):
-                x, y, tx, ty, along, across, strength, colour, s = drops[i]
-            else:
-                # Unused slots sit far away with no strength, so the shader skips them.
-                x = y = -1e5
-                tx = along = across = 1.
-                ty = strength = s = 0.
-                colour = (0., 0., 0.)
-            program.setUniformValue(f"uDropPos[{i}]", QVector4D(x, y, tx, ty))
-            program.setUniformValue(f"uDropShape[{i}]", QVector4D(along, across, strength, s))
-            program.setUniformValue(f"uDropCol[{i}]", QVector3D(*(float(v) for v in colour)))
+        program.setUniformValue("uLiquid", QVector4D(body, web, line, liquid_glow))
+        program.setUniformValue1f("uTime", float(light.get("time", 0.)))
+        table = self._table(light["water"]) if light.get("water") is not None else None
+        program.setUniformValue1i("uWater", 0)
+        images = self._passes(sx, sy, blocks, table)
+        program.release()
+        self._vao.release()
+        return images
+
+    def _passes(self, sx, sy, blocks, *textures):
+        """Draw the bound program into each block, reading the textures on units 0 up, and read them all back."""
+        gl, program = self._gl, self._program
+        gl.glDisable(GL_BLEND)
+        # Making a framebuffer unbinds the textures, so every target exists before they are bound.
+        fbos = [self._target(index, c1 - c0, r1 - r0) for index, (c0, c1, r0, r1) in enumerate(blocks)]
+        for unit, texture in enumerate(textures):
+            if texture is not None:
+                texture.bind(unit)
         targets = []
-        for index, (c0, c1, r0, r1) in enumerate(blocks):
+        for fbo, (c0, c1, r0, r1) in zip(fbos, blocks):
             cols, rows = c1 - c0, r1 - r0
-            fbo = self._target(index, cols, rows)
             if not fbo.bind():
                 raise RuntimeError("the light framebuffer could not be bound")
             gl.glViewport(0, 0, cols, rows)
             gl.glClearColor(0, 0, 0, 0)
             gl.glClear(GL_COLOR_BUFFER_BIT)
             program.setUniformValue("uOrigin", QVector2D(c0 / sx, r0 / sy))
-            gl.glDrawArrays(GL_TRIANGLES, 0, 3)
+            gl.glDrawArrays(GL_TRIANGLES, 0, self.vertices)
             targets.append((fbo, cols, rows))
         # Copy into pixel buffers only after every strip is queued, so the GPU never idles between draws.
         packs = []
@@ -366,9 +366,21 @@ class FieldRenderer:
             pack.release()
             images.append((QImage(pixels.data, cols, rows, cols * 4, QImage.Format.Format_ARGB32_Premultiplied),
                            pixels))
-        program.release()
-        self._vao.release()
         return images
+
+    def _table(self, rows):
+        """A table of floats (samples, 4) as a texture that joins up end to end."""
+        if self._water is None:
+            texture = QOpenGLTexture(QOpenGLTexture.Target.Target2D)
+            texture.setFormat(QOpenGLTexture.TextureFormat.RGBA32F)
+            texture.setSize(len(rows), 1)
+            texture.allocateStorage(QOpenGLTexture.PixelFormat.RGBA, QOpenGLTexture.PixelType.Float32)
+            texture.setMinMagFilters(QOpenGLTexture.Filter.Linear, QOpenGLTexture.Filter.Linear)
+            texture.setWrapMode(QOpenGLTexture.WrapMode.Repeat)
+            self._water = texture
+        self._water.setData(QOpenGLTexture.PixelFormat.RGBA, QOpenGLTexture.PixelType.Float32,
+                            np.ascontiguousarray(rows, dtype=np.float32).tobytes())
+        return self._water
 
     def _pack(self, index, size):
         pack = self._packs.get(index)
@@ -404,9 +416,16 @@ class FieldRenderer:
         if not fbo.isValid():
             raise RuntimeError("the light framebuffer is not valid")
         self._targets[key] = fbo
-        while len(self._targets) > MAX_TARGETS:
+        while len(self._targets) > self.max_targets:
             self._targets.popitem(last=False)
         return fbo
+
+    def _free(self):
+        """Destroy the buffers and textures; the context is current."""
+        for pack in self._packs.values():
+            pack.destroy()
+        if self._water is not None:
+            self._water.destroy()
 
     def close(self):
         """Free the GPU objects for good; render returns None afterwards."""
@@ -421,13 +440,13 @@ class FieldRenderer:
         context, self._context = self._context, None
         if context is not None and self._surface is not None and context.makeCurrent(self._surface):
             self._targets.clear()
-            for pack in self._packs.values():
-                pack.destroy()
+            self._free()
             if self._vao is not None:
                 self._vao.destroy()
             context.doneCurrent()
         self._targets.clear()
         self._packs.clear()
+        self._water = None
         self._program = self._vao = self._gl = self._surface = None
 
 

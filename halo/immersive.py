@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (QWidget, QLabel, QPushButton, QFrame, QSlider,
                               QGraphicsDropShadowEffect)
 
 from .widgets import Artwork, LyricCanvas, tint
+from .code_lyrics import PAGE_COVER, fills, paint_editor_ground
 from .glow import HALO_MODES, paint_edge_glow
 from .taskbar import allow_taskbar_reveal
 from .backgrounds import BackgroundRenderer
@@ -20,7 +21,7 @@ from .mode_catalog import available_specs
 from .glass import GlassPanel, GlassSlider, SeekSlider
 from .gallery import HandsetButton, mix, song_light
 from .scene_extras import COMPACT_CREDITS, EXTRA_SCENES, SCENE_CAPTIONS, extra_scene_layout, paint_extra_scene
-from .scene_rooms import OWN_BACKDROP, ROOM_SCENES
+from .scene_rooms import OWN_BACKDROP, ROOM_SCENES, paint_backdrop
 from .room_menu import RoomMenu, MenuButton, MenuEntry, separator
 from .room_light import mix as blend, swell, vivid
 
@@ -85,6 +86,7 @@ class Immersive(QWidget):
         self.setStyleSheet(SCENE_STYLE)
         self.scene = "studio"
         self.scene_key = None
+        self._page, self._page_at = 0., 0.
         self.backdrop = QPixmap()
         self.media_background = BackgroundRenderer(self)
         self.media_background.changed.connect(self.update)
@@ -565,6 +567,13 @@ class Immersive(QWidget):
             self.words_label.setGeometry(lyric_x + 24, top + 12, lyric_width - 48, 20)
             self.canvas.setGeometry(lyric_x, top + 38, lyric_width, body_height - 64)
             self.lyrics_status.setGeometry(lyric_x + 24, bottom - 20, lyric_width - 48, 20)
+        # Code is a page of its own: with nothing else in the room it takes the whole window, under the controls.
+        style = canonical_lyric_style(getattr(self.controller, "lyric_style", "ship"))
+        self.canvas.set_full_bleed(fills(style, self.scene, lyrics_only))
+        if self.canvas.full_bleed:
+            self.canvas.setGeometry(self.rect())
+            self.header.raise_()
+            self.player.raise_()
         if self.scene != "orbit":
             self.now_label.setAlignment(Qt.AlignmentFlag.AlignLeft)
             for label in (self.title, self.artist, self.album):
@@ -802,15 +811,36 @@ class Immersive(QWidget):
                     painter.drawPoint(x, y)
         painter.end()
 
+    def _page_level(self):
+        """How far the Code lyrics' page covers the room; it comes and goes with the words, without a cut."""
+        now = time.monotonic()
+        elapsed, self._page_at = now - self._page_at, now
+        shown = self.canvas.full_bleed and bool(self.controller.lyrics.lines)
+        if getattr(self.controller, "reduced_motion", False):
+            self._page = float(shown)
+        else:
+            self._page = min(1., max(0., self._page + (elapsed if shown else -elapsed) / .35))
+        return self._page
+
     def paintEvent(self, event):
-        self._prepare_backdrop()
         c, w, h = self.controller, self.width(), self.height()
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        page = self._page_level() * PAGE_COVER.get(self.scene, 1.)
+        if page < 1:
+            self._paint_room(p, w, h)
+        if page > 0:
+            paint_editor_ground(p, self.rect(), c, page)
+        if getattr(c, "glow", False) and c.track.connected and c.track.playing and getattr(c, "intensity", 0) > 0:
+            paint_edge_glow(p, w, h, c)
+
+    def _paint_room(self, p, w, h):
+        self._prepare_backdrop()
+        c = self.controller
         p.drawPixmap(0, 0, self.backdrop)
         phase = 0 if getattr(c, "reduced_motion", False) else getattr(c, "motion_time", 0.0)
-        # Vinyl and Horizon paint a whole scene, so your Background is not drawn under them.
-        backdrop = self.scene not in OWN_BACKDROP and self.media_background.paint(p, QRectF(self.rect()), phase)
+        # Vinyl and Horizon paint a whole scene, so your Background is not drawn under them; the water takes it in.
+        backdrop = paint_backdrop(p, QRectF(self.rect()), self.scene, self.media_background, phase)
         paint_extra_scene(p, w, h, c, self.scene, phase, backdrop)
         self._paint_breath(p, w, h, phase)
         if self.scene == "orbit":
@@ -841,8 +871,6 @@ class Immersive(QWidget):
             haze.setColorAt(0, tint(c.primary, 8))
             haze.setColorAt(1, tint(c.primary, 0))
             p.fillRect(self.rect(), haze)
-        if getattr(c, "glow", False) and c.track.connected and c.track.playing and getattr(c, "intensity", 0) > 0:
-            paint_edge_glow(p, w, h, c)
 
     def _paint_breath(self, p, w, h, phase):
         """A light in the song's colour that drifts slowly and swells with the music in the original rooms."""

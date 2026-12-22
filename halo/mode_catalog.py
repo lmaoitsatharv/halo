@@ -7,8 +7,8 @@ import json
 MODE_FIELDS = {"lyrics": "lyric_style", "scenes": "immersive_mode", "halo": "halo_mode"}
 MODE_TITLES = {"lyrics": "Lyrics", "scenes": "Immersive", "halo": "Halo light"}
 BASE_MODE_KEYS = {
-    "lyrics": ("ship_visual", "fisheye_visual", "visual"),
-    "scenes": ("studio", "lyrics", "cinema", "orbit", "flow", "flow_lyrics", "vinyl", "horizon"),
+    "lyrics": ("ship_visual", "fisheye_visual", "visual", "lyric_code", "lyric_code_colour"),
+    "scenes": ("studio", "lyrics", "cinema", "orbit", "flow", "flow_lyrics", "vinyl", "horizon", "water"),
     "halo": ("aura", "orbit", "wave", "pulse", "prism", "neon", "liquid"),
 }
 

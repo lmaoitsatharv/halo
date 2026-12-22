@@ -208,19 +208,47 @@ class NeonTests(unittest.TestCase):
 
 
 class LiquidTests(unittest.TestCase):
-    def test_drops_bulge_inward_and_move_with_the_phase(self):
+    @staticmethod
+    def surface(image, x):
+        """Where the bright line of the water's surface runs below the top edge."""
+        return max(range(5, 38), key=lambda y: image.pixelColor(x, y).alpha() - image.pixelColor(x, y + 3).alpha())
+
+    def test_the_surface_rises_and_falls_along_the_edge_and_moves(self):
         first, later = render(controller("liquid", motion_phase=.1)), render(controller("liquid", motion_phase=.17))
         self.assertNotEqual(fingerprint(first), fingerprint(later))
-        # A thin film everywhere, and pools reaching well past it somewhere.
-        def deepest(image):
-            best = 0
-            for x in range(20, 620, 4):
-                for y in range(0, 40):
-                    if image.pixelColor(x, y).alpha() > 200:
-                        best = max(best, y)
-            return best
-        self.assertGreater(max(deepest(first), deepest(later)), 14)
-        self.assertGreater(first.pixelColor(320, 2).alpha(), 150)
+        depths = [self.surface(image, x) for image in (first, later) for x in range(50, 590, 6)]
+        # Water all the way along, never one even strip.
+        self.assertGreater(max(depths) - min(depths), 5)
+        # Neighbouring places stay close: one smooth surface, not separate blobs.
+        steps = sorted(abs(a - b) for a, b in zip(depths, depths[1:]))
+        self.assertLessEqual(steps[len(steps) * 9 // 10], 2)
+
+    def test_the_surface_turns_the_corners_without_a_notch(self):
+        # The bright surface line once stepped back on the diagonal, where the two edges' depths meet.
+        import numpy as np
+        for band in (20, 40, 70):
+            for phase in (0., .3, .6):
+                image = render(controller("liquid", motion_phase=phase, glow_width=band, primary=QColor("#ffffff"),
+                                          secondary=QColor("#ffffff"), reduced_motion=True))
+                for mirror_x, mirror_y in ((0, 0), (1, 0), (0, 1), (1, 1)):
+                    def alpha(x, y):
+                        return image.pixelColor(639 - x if mirror_x else x, 419 - y if mirror_y else y).alpha()
+                    # Along the lines beside the diagonal the light must look like it does on the diagonal.
+                    reach = range(5, round(band * .7) + 8)
+                    on = np.array([alpha(d, d) for d in reach], float)
+                    beside = np.array([(alpha(d + 1, d - 1) + alpha(d - 1, d + 1)) / 2 for d in reach], float)
+                    with self.subTest(band=band, phase=phase, corner=(mirror_x, mirror_y)):
+                        self.assertLess(np.abs(on - beside).max(), 70)
+
+    def test_a_beat_moves_the_water_without_changing_its_clock(self):
+        from halo.liquid import Tide
+        calm, struck = Tide(), Tide()
+        for i in range(90):
+            calm.step(1 / 60, 1., 0.)
+            struck.step(1 / 60, 1., 1. if i in (30, 60) else 0.)
+        self.assertEqual(calm.time, struck.time)
+        images = [render(controller("liquid", halo_animation="momentum", tide=tide)) for tide in (calm, struck)]
+        self.assertNotEqual(*map(fingerprint, images))
 
     def test_liquid_stays_close_to_the_edge(self):
         for phase in (0., .13, .29, .52, .77):
@@ -230,9 +258,9 @@ class LiquidTests(unittest.TestCase):
                 self.assertEqual(image.pixelColor(x, 41).alpha(), 0)
                 self.assertEqual(image.pixelColor(x, 420 - 42).alpha(), 0)
 
-    def test_drops_are_glossy(self):
-        # Highlights sit where a drop's surface faces the key light, so they
-        # come and go as the drops travel; over a loop they must appear.
+    def test_the_water_is_glossy(self):
+        # Highlights sit where the surface faces the key light, so they come
+        # and go as the waves travel; over a loop they must appear.
         whitest = 1.
         for phase in (.1, .31, .5, .77):
             image = render(controller("liquid", primary=QColor("#ff2d8a"), secondary=QColor("#ff2d8a"),
@@ -377,6 +405,7 @@ class FieldGPUTests(unittest.TestCase):
         import numpy as np
         from halo import glow_field
         from halo.glow_field_gpu import FieldRenderer
+        from halo.liquid import Ripple
         renderer = FieldRenderer()
         self.addCleanup(renderer.close)
         if not renderer.available:
@@ -390,8 +419,10 @@ class FieldGPUTests(unittest.TestCase):
                              a=a, b=b, mix=.6, opacity=.65, rim=3., levels=np.ones(4),
                              calibration=(glow_field.NEON_TUBE, glow_field.NEON_FILAMENT, glow_field.NEON_GLASS,
                                           glow_field.NEON_WHITE, glow_field.NEON_GLOW, glow_field.NEON_HAZE,
-                                          glow_field.LIQUID_FILM, glow_field.LIQUID_BODY, glow_field.LIQUID_GLOW),
-                             drops=glow_field._drops(640., 420., 40., .31, 0., a, b, .6) if mode == "liquid" else None)
+                                          glow_field.LIQUID_BODY, glow_field.LIQUID_WEB, glow_field.LIQUID_LINE,
+                                          glow_field.LIQUID_GLOW),
+                             time=8.1, water=(glow_field._water(640., 420., 40., 8.1, .4, (Ripple(7., 3., 1.),), .6)
+                                              if mode == "liquid" else None))
                 sx, sy, blocks = glow_field.strip_layout(640., 420., 40., 1.)
                 gpu = [np.array(pixels, copy=True) for _, pixels in renderer.render(light, sx, sy, blocks)]
                 cpu = [pixels for _, _, pixels in glow_field._cpu_images(light, 1.)]
@@ -439,6 +470,33 @@ class NeonStrikeControllerTests(unittest.TestCase):
         self.now = 530.
         c.accept_track(Track("Song", "Artist", "Album", 200, 40, True, True, observed_at=530.))
         self.assertEqual(c.halo_struck_at, 520.)
+
+    def test_momentum_leaves_the_water_on_its_own_steady_clock(self):
+        from PySide6.QtCore import QSettings
+        from halo.app import Controller
+        from halo.models import Track
+        from pathlib import Path
+        c = Controller(QSettings(str(Path(self.temp.name) / "water.ini"), QSettings.Format.IniFormat), offline=True)
+        c.timer.stop()
+        self.addCleanup(lambda: (c.close(), c.audio.thread.join(1)))
+        c.requestLyrics.disconnect(c.lyrics_worker.fetch)
+        c.set("halo_animation", "momentum")
+        c.accept_track(Track("Song", "Artist", "Album", 200, 30, True, True, observed_at=self.now))
+        c.last_tick_at, start, phase = self.now, c.tide.time, c.motion_cycles
+        for i in range(120):
+            self.now += 1 / 60
+            c.audio.accent = 1. if i % 30 < 3 else 0.
+            c.tick()
+        self.assertGreater(c.surge, 0.)
+        self.assertGreater(len(c.tide.ripples), 0)
+        self.assertAlmostEqual(c.tide.time - start, 2. * c.motion_speed / 45, places=3)
+        # The other lights still race ahead on the beat; only the water keeps calm.
+        self.assertGreater(c.motion_cycles - phase, 2. / 26.28 * 2)
+        c.accept_track(Track("Song", "Artist", "Album", 200, 32, False, True, observed_at=self.now))
+        held = c.tide.time
+        self.now += .05
+        c.tick()
+        self.assertEqual(c.tide.time, held)
 
 
 if __name__ == "__main__":

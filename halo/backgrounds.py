@@ -5,6 +5,7 @@ import math
 import os
 from pathlib import Path
 import time
+from typing import NamedTuple
 
 import numpy as np
 from PySide6.QtCore import (QObject, Signal, QBuffer, QIODevice, QRectF, QSize,
@@ -62,6 +63,7 @@ MAX_IMAGE_SIDE = 12_000
 MAX_VIDEO_BYTES = 2 * 1024 * 1024 * 1024
 MAX_FRAME_SIZE = QSize(1920, 1080)
 MAX_VIDEO_RATE = 30
+EMPTY, DIMMED = QColor("#080b0d"), (3, 6, 8)     # beside a picture that doesn't fill the room; what dimming fades to
 IMAGE_FORMATS = {b"png", b"jpeg", b"jpg", b"webp", b"bmp", b"gif", b"avif",
                  b"heif", b"heic", b"tiff", b"tif", b"ico"}
 VIDEO_EXTENSIONS = {".mp4", ".m4v", ".mov", ".webm", ".mkv", ".avi"}
@@ -114,6 +116,42 @@ def _decode_artwork(data):
     buffer.setData(data)
     buffer.open(QIODevice.OpenModeFlag.ReadOnly)
     return _checked_reader(QImageReader(buffer))
+
+
+OPENING = object()     # a chosen video that has no picture to show yet
+
+
+class Plate(NamedTuple):
+    """A picture, where it lies in a room and the finish over it.
+
+    Most rooms have it painted for them; the water looks at it through its surface instead.
+    """
+    key: object            # one picture's own; every frame of a video keeps the same
+    image: QImage
+    place: QRectF
+    room: QRectF
+    tint: QColor
+    dim: float = 0.
+    vignette: float = 0.
+    video: bool = False
+    chosen: bool = False   # from the Background settings, whose dimming is the owner's own
+
+    def draw(self, painter):
+        painter.fillRect(self.room, EMPTY)
+        painter.drawImage(self.place, self.image)
+        self.finish(painter)
+
+    def finish(self, painter):
+        """The colour wash, the dimming and the edge shading, over whatever pictures were drawn."""
+        rect = self.room
+        painter.fillRect(rect, self.tint)
+        painter.fillRect(rect, QColor(*DIMMED, round(255 * self.dim)))
+        if self.vignette:
+            gradient = QRadialGradient(rect.center(), max(rect.width(), rect.height()) * .7)
+            gradient.setColorAt(0., QColor(0, 0, 0, 0))
+            gradient.setColorAt(.48, QColor(0, 0, 0, round(22 * self.vignette)))
+            gradient.setColorAt(1., QColor(0, 0, 0, round(220 * self.vignette)))
+            painter.fillRect(rect, gradient)
 
 
 class BackgroundRenderer(QObject):
@@ -448,10 +486,24 @@ class BackgroundRenderer(QObject):
         y = rect.y() - max(0., height - rect.height()) * focus_y + max(0., rect.height() - height) / 2
         return QRectF(x, y, width, height)
 
-    def paint(self, painter, rect, phase=0):
+    def plate(self, rect, phase=0):
+        """What paint() would show, for a room that paints it itself: a Plate, OPENING, or None without media."""
         if not self.has_media:
-            return False
+            waiting = self._media_source == "video" and self._path and self._active and self._retry_count < 2
+            return OPENING if waiting else None
         self._advance()
+        self._walk(phase)
+        return self._plate(QRectF(rect))
+
+    def _plate(self, rect):
+        tint = QColor(self._tint)
+        tint.setAlphaF(self.settings["background_tint"] / 100)
+        return Plate(self._signature, self._current, self._destination(self._current, rect, self._phase), rect, tint,
+                     self.settings["background_dim"] / 100, self.settings["background_vignette"] / 100,
+                     self._media_source == "video", True)
+
+    def _walk(self, phase):
+        """Move the camera on with the room's clock."""
         try:
             phase = float(phase)
             if not math.isfinite(phase):
@@ -461,28 +513,25 @@ class BackgroundRenderer(QObject):
         if self._last_phase is not None and self._can_move:
             self._phase += max(0., min(1., phase - self._last_phase)) * self.settings["background_speed"] / 30
         self._last_phase = phase
+
+    def paint(self, painter, rect, phase=0):
+        if not self.has_media:
+            return False
+        self._advance()
+        self._walk(phase)
         rect = QRectF(rect)
+        plate = self._plate(rect)
         painter.save()
         painter.setClipRect(rect)
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
-        painter.fillRect(rect, QColor("#080b0d"))
+        painter.fillRect(rect, EMPTY)
         if not self._previous.isNull() and self._fade < 1.:
             painter.drawImage(self._destination(self._previous, rect, self._phase), self._previous)
             # Smoothstep gives crossfades a soft start and finish.
             painter.setOpacity(self._fade * self._fade * (3 - 2 * self._fade))
-        painter.drawImage(self._destination(self._current, rect, self._phase), self._current)
+        painter.drawImage(plate.place, plate.image)
         painter.setOpacity(1.)
-        tint = QColor(self._tint)
-        tint.setAlphaF(self.settings["background_tint"] / 100)
-        painter.fillRect(rect, tint)
-        painter.fillRect(rect, QColor(3, 6, 8, round(255 * self.settings["background_dim"] / 100)))
-        strength = self.settings["background_vignette"] / 100
-        if strength:
-            gradient = QRadialGradient(rect.center(), max(rect.width(), rect.height()) * .7)
-            gradient.setColorAt(0., QColor(0, 0, 0, 0))
-            gradient.setColorAt(.48, QColor(0, 0, 0, round(22 * strength)))
-            gradient.setColorAt(1., QColor(0, 0, 0, round(220 * strength)))
-            painter.fillRect(rect, gradient)
+        plate.finish(painter)
         painter.restore()
         return True
 

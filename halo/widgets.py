@@ -10,6 +10,7 @@ from .models import floating_geometry, TAGLINE
 from .glow import paint_edge_glow
 from .taskbar import allow_taskbar_reveal
 from .extra_lyrics import LINE_BASED_STYLES, paint_lyric_mode
+from .room_light import mix
 from .lens import (COLUMN_SHARE, LENS_STRENGTH, MIN_CANVAS, lens_disabled, lens_geometry, magnification,
                    output_y, shared_lens, warp_source)
 from .lyric_rendering import (LYRIC_STYLES, WordTimeline, TypeCache, clamp, smooth, lyric_presence, BREAK_BLANK_STYLES,
@@ -76,6 +77,22 @@ class Artwork(QWidget):
 FLOW_LEAD = .08
 
 
+class _WhiterWords:
+    """The controller for a room of strong colour: the same song, with its words nearly white.
+
+    Words in the song's own tint disappear into water of that same colour.
+    """
+    ROOMS, AMOUNT = frozenset({"water"}), .75
+
+    def __init__(self, controller):
+        self._controller = controller
+        self.primary, self.secondary = (mix(QColor(tone), QColor("#ffffff"), self.AMOUNT)
+                                        for tone in (controller.primary, controller.secondary))
+
+    def __getattr__(self, name):
+        return getattr(self._controller, name)
+
+
 class LyricCanvas(QWidget):
     """Native lyric choreographies sharing one playback-aware animation clock."""
     def __init__(self, controller, mode="preview"):
@@ -104,6 +121,7 @@ class LyricCanvas(QWidget):
         self._lens_key = None
         self._lens_image = None
         self._hit_rows = []
+        self.full_bleed = False      # the canvas is the whole room, not a panel in it
         self.setMinimumHeight(110)
         self.setAccessibleName("Animated lyrics")
         self.setToolTip("")
@@ -113,6 +131,13 @@ class LyricCanvas(QWidget):
     def set_alignment(self, alignment):
         self.alignment = "left" if alignment == "left" else "center"
         self.update()
+
+    def set_full_bleed(self, on):
+        """Code takes the whole window in the rooms that show only words, and paints no page of its own there."""
+        if on != self.full_bleed:
+            self.full_bleed = on
+            self.setCursor(Qt.CursorShape.ArrowCursor if on else Qt.CursorShape.PointingHandCursor)
+            self.update()
 
     def _clock(self):
         c = self.controller
@@ -311,6 +336,15 @@ class LyricCanvas(QWidget):
         self._text(p, shape, w / 2, h * .43, WHITE)
 
     def paintEvent(self, event):
+        controller = self.controller
+        if self.scene_mode in _WhiterWords.ROOMS and self.mode != "floating":
+            self.controller = _WhiterWords(controller)
+        try:
+            self._paint_words()
+        finally:
+            self.controller = controller
+
+    def _paint_words(self):
         c = self.controller
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -391,7 +425,7 @@ class LyricCanvas(QWidget):
         if self.mode == "floating":
             scale = self.text_scale()
             return min(48 * scale, max(20 * scale, w / 15))
-        giant = self.scene_mode in {"lyrics", "flow_lyrics", "cinema", "orbit", "scene_runway", "horizon"}
+        giant = self.scene_mode in {"lyrics", "flow_lyrics", "water", "cinema", "orbit", "scene_runway", "horizon"}
         return min(110 if giant else 76, max(25, min(w / (9 if giant else 11), h / 7)))
 
     def _line_emblem(self, p, kind, x, y, radius, focus, opacity, phase):
@@ -440,7 +474,7 @@ class LyricCanvas(QWidget):
         gutter = radius * 4.5
         width = max(1, w - margin * 2 - gutter)
         spacing = max(42, min(h * .30, size * 2.75))
-        alignment = "center" if self.scene_mode in {"lyrics", "flow_lyrics", "cinema", "orbit"} else self.alignment
+        alignment = "center" if self.scene_mode in {"lyrics", "flow_lyrics", "water", "cinema", "orbit"} else self.alignment
         for i in range(max(0, index - 3), min(len(c.lyrics.lines), index + 4)):
             text = c.lyrics.lines[i].text
             if not text.strip():
@@ -627,6 +661,15 @@ class LyricCanvas(QWidget):
         p.drawLine(QPointF(w / 2 - length / 2, h * .69), QPointF(w / 2 + length / 2, h * .69))
         p.setPen(QPen(alpha(c.primary, .8), 2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
         p.drawLine(QPointF(w / 2 - length / 2, h * .69), QPointF(w / 2 - length / 2 + length * fraction, h * .69))
+
+    def mouseMoveEvent(self, event):
+        # Across a whole window the hand shows only over a line that can be clicked.
+        if self.full_bleed and self.cursor().shape() != Qt.CursorShape.BlankCursor:
+            over = any(rect.contains(event.position()) for rect, _ in self._hit_rows)
+            shape = Qt.CursorShape.PointingHandCursor if over else Qt.CursorShape.ArrowCursor
+            if shape != self.cursor().shape():
+                self.setCursor(shape)
+        super().mouseMoveEvent(event)
 
     def mousePressEvent(self, event):
         if self.mode != "floating" and event.button() == Qt.MouseButton.LeftButton:
