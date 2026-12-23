@@ -12,7 +12,8 @@ from PySide6.QtWidgets import (QAbstractButton, QDialog, QFrame, QGridLayout,
     QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea, QSizePolicy,
     QSplitter, QVBoxLayout, QWidget)
 
-from .code_lyrics import PAGE_COVER, fills, paint_editor_ground
+from .code_lyrics import paint_editor_ground
+from .filmed import fills, page_cover
 from .glow import paint_halo_preview
 from .lyric_rendering import canonical_lyric_style, card_position
 from .mode_catalog import all_modes, find_mode, MODE_TITLES
@@ -317,15 +318,15 @@ class StyleCard:
 
     def paint(self, p, rect):
         CARD_CLOCK.tick(advance=not self.proxy.reduced_motion)
-        page = fills(self.proxy.lyric_style, "lyrics")
-        if page:
+        page, filmed = fills(self.proxy.lyric_style, "lyrics"), self.words.filmed()
+        if page and not filmed:
             paint_editor_ground(p, rect, self.proxy)      # inside the card's own rounded corners
         self.words.set_full_bleed(page)
         self.words.resize(round(rect.width() * CARD_SCALE), round(rect.height() * CARD_SCALE))
         p.save()
         p.translate(rect.topLeft())
         p.scale(1 / CARD_SCALE, 1 / CARD_SCALE)
-        self.words.render(p, QPoint(), renderFlags=QWidget.RenderFlag.DrawChildren)
+        self.words.draw_into(p)
         p.restore()
 
 
@@ -407,14 +408,15 @@ class ModePreview(QWidget):
             scale = min(self.width() / 1000., self.height() / 625.)
             w, h = self.width() / scale, self.height() / scale
             rect = QRectF((1000 - w) / 2, (625 - h) / 2, w, h)
-            paint_editor_ground(p, rect, self.proxy, PAGE_COVER.get(scene, 1.))
+            if not self.words.filmed():
+                paint_editor_ground(p, rect, self.proxy, page_cover(self.words.controller.lyric_style, scene))
         self.words.set_full_bleed(page)
         self.words.scene_mode = scene
         self.words.set_alignment(alignment)
         self.words.resize(max(1, round(rect.width())), max(1, round(rect.height())))
         p.save()
         p.translate(rect.topLeft())
-        self.words.render(p, QPoint(), renderFlags=QWidget.RenderFlag.DrawChildren)
+        self.words.draw_into(p)
         p.restore()
 
     def _scene(self, p):

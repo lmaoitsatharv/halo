@@ -13,6 +13,7 @@ from PySide6.QtCore import Qt, QPointF, QRectF
 from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPen, QPixmap, QTransform
 
 from .code_lyrics import CODE, CODE_COLOUR, paint_code
+from .filmed import FILMED, FILMED_LYRIC_STYLES, paint_filmed
 
 
 EXTRA_LYRIC_STYLES = (
@@ -29,7 +30,7 @@ EXTRA_LYRIC_STYLES = (
 INCLUDED_LYRIC_STYLES = (
     (CODE, "Code", "The song typed live into a code editor in orange and white, with a camera chasing the cursor."),
     (CODE_COLOUR, "Code colour", "Code in your song's own colours, changing with every song like the rest of Halo."),
-)
+) + FILMED_LYRIC_STYLES
 LINE_BASED_STYLES = frozenset({"lyric_monument"})
 
 
@@ -570,13 +571,17 @@ def paint_lyric_mode(canvas, painter, style, index, word_index, fraction, motion
     """Paint a supported optional mode, using the already advanced lyric state."""
     if style not in (CODE, CODE_COLOUR):
         canvas._code_stage = None      # its page of lettering is only worth keeping while it is shown
+    if style not in FILMED:
+        canvas._film = None
     if style not in {entry[0] for entry in INCLUDED_LYRIC_STYLES + EXTRA_LYRIC_STYLES}:
         return False
     phase = _phase(canvas, style, motion)
     painter.save()
-    painter.setClipRect(QRectF(canvas.rect()))
+    painter.setClipRect(QRectF(canvas.rect()), Qt.ClipOperation.IntersectClip)
     if style in (CODE, CODE_COLOUR):
         paint_code(canvas, painter, phase)
+    elif style in FILMED:
+        paint_filmed(canvas, painter, style, phase)
     elif style == "lyric_monument":
         _monument(canvas, painter, index, phase)
     elif style == "lyric_marquee":

@@ -18,12 +18,12 @@ from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import (QColor, QFont, QFontMetricsF, QImage, QLinearGradient, QPainter, QPainterPath, QPen,
                            QRadialGradient, QTextCharFormat, QTextLayout, QTextOption, QTransform)
 
+from .film import (AMBER, BANK, CORAL, HURRY, INK, LEAD, STEADY, Camera, Dye, _duet, breath, shutter, smear, tilt)
+from .film import alpha as _alpha, deep as _deep, lift as _lift, smooth as _smooth, strong as _strong
 from .room_light import mix, swell, vivid
 
 
 CODE, CODE_COLOUR = "lyric_code", "lyric_code_colour"       # the same editor: always orange, or in the song's own colours
-CORAL, AMBER = QColor("#ff5a4f"), QColor("#ff9a3a")      # Code's own pair, and what songs without a colour get
-INK = QColor("#f4f1f3")
 GROUND = QColor("#1c1a25")
 UNIT = 64.                     # type size the page is laid out at; the camera scales it to the screen
 BROAD = 1.18                   # letters this much wider than the font's own; drawn so, as Qt forgets a font's stretch above 64 px
@@ -34,20 +34,13 @@ PLAIN, OBJECT, METHOD, QUOTE, OTHER, OTHER_METHOD = range(6)      # the others a
 KEYSTROKE = .058               # seconds a letter takes when the singing leaves room for it
 PHRASE_GAP = .55               # a pause this long between two words starts a new statement
 BREAK_ROW = 1.5                # a blank cue this long leaves an empty line in the file
-LEAD = .85                     # the camera sets off for a new line this long before its first word
-HURRY = .34                    # and when the lines run into each other, no later than this
 OPEN = .22                     # and the cursor lands on it this long before
 ZOOMS = (.8, .78, 1.28, .92, 1.2, .8, 1.42, .66, 1.16, 1.)
 WIDE = .82                     # shots this wide keep the left edge of the file in view
 LEVEL = .63                    # how far down the screen the line being typed sits
 RESTING_ZOOM = .6             # through a break, and after the last line
-SWAY, LEAN, BANK = 3.1, 2.9, 1.   # degrees of tilt: the slow roll, each new line's own lean, and per width a second of a whip
-BREATH = .03                   # and how far the camera eases in and out meanwhile
 RING_SECONDS = .5
 BLINK = .53
-SHUTTER = 1 / 32               # seconds
-SMEAR = .085                   # the longest smear of a whip, as a share of the canvas's width
-STEADY, WHIP = .75, 1.3        # canvas widths a second: slower is the camera following the typing, and stays sharp; faster smears fully
 TILE = 1024
 TILE_PIXELS = 9_000_000        # the most lettering a canvas keeps, at four bytes a pixel
 SOFTNESS = (1., 1.6, 2.4, 3.4, 4.8, 6.5)
@@ -59,17 +52,6 @@ _STARTERS = frozenset("""i i'm i've i'll i'd you're you've you'll we we're we've
 _ALONE = frozenset("oh ooh yeah yes hey no uh ah la na whoa woah please baby".split())
 _LEANING = frozenset("a an the my your our his her their to of and but or so if in on at for with from is are i'm it's".split())
 _ENDING = ",.!?;:…—–)]}\"”"
-
-
-def _smooth(value):
-    value = min(1., max(0., value))
-    return value * value * (3 - 2 * value)
-
-
-def _alpha(colour, opacity):
-    value = QColor(colour)
-    value.setAlphaF(min(1., max(0., opacity)))
-    return value
 
 
 # --- words into code ---------------------------------------------------------------------
@@ -508,104 +490,11 @@ class Lettering:
         return ranges
 
 
-# --- the camera --------------------------------------------------------------------------
-
-def _settle(value, velocity, target, elapsed, frequency):
-    """A critically damped spring, exact for any frame rate."""
-    if elapsed <= 0:
-        return value, velocity
-    delta = value - target
-    impulse = velocity + frequency * delta
-    decay = math.exp(-frequency * elapsed)
-    return target + (delta + impulse * elapsed) * decay, (velocity - frequency * impulse * elapsed) * decay
-
-
-def _chance(number):
-    """0 to 1, scattered, and the same for the same line every time."""
-    value = math.sin(number * 91.7 + 4.1) * 47453.5453
-    return value - math.floor(value)
-
-
-def sway(seconds):
-    """A hand-held camera's slow roll, about -1 to 1: swings of eight to ten seconds with smaller ones inside."""
-    return (.58 * math.sin(math.tau * seconds / 9.1 + .6) + .34 * math.sin(math.tau * seconds / 6.7 + 2.1)
-            + .16 * math.sin(math.tau * seconds / 3.7 + 4.))
-
-
-def tilt(seconds, line, resting=False):
-    """Degrees the page is turned, clockwise positive. Every line tips it the other way, never by the same amount."""
-    side = (1 if line % 2 else -1) * (.35 + .65 * _chance(line))
-    return (SWAY * sway(seconds) + LEAN * side) * (.55 if resting else 1.)
-
-
-def breath(seconds):
-    return math.exp(-BREATH * (.5 + .5 * math.sin(math.tau * seconds / 11.3 + 1.)))
-
-
-class Camera:
-    """Where the middle of the screen is on the page, how close, and how far it is turned."""
-
-    def __init__(self):
-        self.x = self.y = self.zoom = self.roll = 0.      # zoom is a logarithm, so leaning in and out feel the same
-        self.vx = self.vy = self.vzoom = self.vroll = 0.
-        self.placed = False
-
-    def place(self, x, y, zoom, roll=0.):
-        self.x, self.y, self.zoom, self.roll = x, y, zoom, roll
-        self.vx = self.vy = self.vzoom = self.vroll = 0.
-        self.placed = True
-
-    def turn(self, roll, elapsed):
-        self.roll, self.vroll = _settle(self.roll, self.vroll, roll, elapsed, 3.2)
-        if abs(self.roll - roll) < .004 and abs(self.vroll) < .02:
-            self.roll, self.vroll = roll, 0.
-
-    def follow(self, x, y, zoom, elapsed, haste, span):
-        # Slow to follow the typing, so the cursor runs a little ahead; quick to come back for a new line.
-        behind = (x - self.x) * math.exp(self.zoom) / span
-        pace = haste if behind < 0 else min(haste, 4.2 + 18 * max(0., behind - .08))
-        self.x, self.vx = _settle(self.x, self.vx, x, elapsed, pace)
-        self.y, self.vy = _settle(self.y, self.vy, y, elapsed, haste)
-        self.zoom, self.vzoom = _settle(self.zoom, self.vzoom, zoom, elapsed, haste * .76)
-        if abs(self.zoom - zoom) < .0012 and abs(self.vzoom) < .01:
-            self.zoom, self.vzoom = zoom, 0.   # settled lettering is drawn pixel for pixel
-
-
 # --- painting ----------------------------------------------------------------------------
-
-def _lift(colour):
-    """The colour, bright enough to read on the editor."""
-    colour = QColor(colour)
-    for _ in range(12):
-        if _luminance(colour) >= .24:
-            break
-        colour = mix(colour, QColor("#ffffff"), .1)
-    return colour
-
-
-def _strong(colour):
-    return colour.isValid() and colour.hsvSaturationF() > .16 and colour.valueF() > .1
-
 
 def accent(controller):
     """The song's own colour, bright enough to read on the editor, or coral when it has none."""
     return _lift(next((colour for colour in vivid(controller) if _strong(colour)), CORAL))
-
-
-def _luminance(colour):
-    parts = [v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4
-             for v in (colour.redF(), colour.greenF(), colour.blueF())]
-    return .2126 * parts[0] + .7152 * parts[1] + .0722 * parts[2]
-
-
-def _deep(colour, level):
-    """The colour turned down until it is no brighter than this: a dye for the page, never a light in the eyes."""
-    colour = QColor.fromHsvF(max(0., colour.hsvHueF()), min(.86, colour.hsvSaturationF()), colour.valueF())
-    for _ in range(40):
-        if _luminance(colour) <= level:
-            break
-        colour = QColor.fromHsvF(max(0., colour.hsvHueF()), colour.hsvSaturationF(), colour.valueF() * .92)
-    return colour
 
 
 @dataclass(frozen=True)
@@ -637,12 +526,7 @@ ORANGE = Dress(CORAL, AMBER, _colours(CORAL), INK, QColor("#f2c230"), QColor("#a
 
 @lru_cache(maxsize=64)
 def _song_dress(first, second):
-    first, second = QColor(first), QColor(second)
-    main = _lift(first if _strong(first) else second if _strong(second) else CORAL)
-    # A song of one colour, or none, takes turns with a paler kind of it.
-    other = _lift(second) if _strong(second) and _strong(first) else mix(main, INK, .5)
-    if max(abs(main.red() - other.red()), abs(main.green() - other.green()), abs(main.blue() - other.blue())) < 40:
-        other = mix(main, INK, .5)
+    main, other = _duet(first, second)
     return Dress(main, other, _colours(main, other), mix(other, INK, .25), other, mix(QColor("#a7a3b4"), main, .3),
                  _alpha(mix(main, QColor("#8f97b8"), .35), .15),
                  (_deep(main, .011), _deep(other, .006)), (_deep(main, .085), _deep(other, .085)))
@@ -690,15 +574,6 @@ def paint_editor_ground(p, rect, controller, opacity=1., radius=0.):
     p.restore()
 
 
-# How much of a room the page hides when it fills it; moving rooms still breathe through it.
-PAGE_COVER = {"flow_lyrics": .8, "water": .88}
-
-
-def fills(style, scene, words_only=False):
-    """Whether these lyrics are a page of their own there: Code, in a room with nothing else in it."""
-    return style in (CODE, CODE_COLOUR) and (scene == "lyrics" or words_only)
-
-
 class Stage:
     """Everything one lyric canvas remembers between frames."""
 
@@ -713,20 +588,13 @@ class Stage:
         self.scales = (1., 1.)
         self.focus = None
         self.blurred = 0.       # how far the last frame was smeared, in pixels
-        self.inked = self.coming = None
+        self.inked = Dye()
 
     def tint(self, controller):
         """The page's colours now. A new song's glide in; the lettering takes them in a few steps, not every frame."""
         look = dress(controller)
-        pair = look.main, look.other
-        if self.inked is None:
-            self.inked = pair
-        apart = max(abs(x - y) for new, old in zip(pair, self.inked) for x, y in zip(new.getRgb()[:3], old.getRgb()[:3]))
-        settled = self.coming is not None and all(new.rgb() == old.rgb() for new, old in zip(pair, self.coming))
-        if apart >= 20 or (apart and settled) or look.inks == ORANGE.inks:
-            self.inked = pair
-        self.coming = pair
-        self.lettering.dye(ORANGE.inks if look is ORANGE else _colours(*self.inked))
+        inked = self.inked.take((look.main, look.other), look.inks == ORANGE.inks)
+        self.lettering.dye(ORANGE.inks if look is ORANGE else _colours(*inked))
         return look
 
     def read(self, canvas):
@@ -848,13 +716,8 @@ def paint_code(canvas, p, phase):
     view.energy = swell(c) if look.pools else 0.
 
     # How far the page moves while the shutter is open. Following the typing stays sharp; only a whip smears.
-    smear, speed = (0., 0.), math.hypot(camera.vx, camera.vy) * scale
-    travel = speed * SHUTTER
-    length = 0. if reduced else min(w * SMEAR, travel * _smooth((speed / w - STEADY) / (WHIP - STEADY)))
-    if length < 1.5:
-        length = 0.
-    else:
-        smear = tuple(way * scale * SHUTTER * length / travel for way in (camera.vx, camera.vy))
+    travel = (0., 0.) if reduced else smear(camera.vx * scale, camera.vy * scale, w)
+    length = math.hypot(*travel)
     stage.blurred = length
 
     p.save()
@@ -867,7 +730,7 @@ def paint_code(canvas, p, phase):
     if floating:
         _through_fade(p, w, h, dpr, view)
     elif length:
-        _through_shutter(p, w, h, dpr, view, smear, length)
+        _through_shutter(p, w, h, dpr, view, travel)
     else:
         view.paint_page(p)
     p.restore()
@@ -876,42 +739,12 @@ def paint_code(canvas, p, phase):
         view.prepare_next(canvas)
 
 
-def _through_shutter(p, w, h, dpr, view, smear, length):
-    """The page while it whips past: drawn once, then folded onto itself along its path."""
-    share = dpr * (.34 if length > 40 else .5 if length > 7 else .75)     # a long smear hides what is left out
-    pad = math.ceil(length / 2) + 2
-    across, down = pad + view.over_x, pad + view.over_y
-    bottom = min(h + view.over_y, view.at_y((view.focus + 1) * ROW)) + pad      # there is nothing to smear below the last line
-    if bottom <= -down:
-        return
-    layer = QImage(max(1, round((w + across * 2) * share)), max(1, round((bottom + down) * share)),
-                   QImage.Format.Format_ARGB32_Premultiplied)
-    layer.fill(Qt.GlobalColor.transparent)
-    ink = QPainter(layer)
-    ink.setRenderHint(QPainter.RenderHint.Antialiasing)
-    ink.scale(share, share)
-    ink.translate(across, down)
-    view.device, view.margin = share, across
-    view.paint_page(ink)
-    ink.end()
-    dx, dy = -smear[0] * share, -smear[1] * share
-    moved = [0., 0.]
-    for k in range(1, max(1, min(6, math.ceil(math.log2(max(2., length * share))))) + 1):
-        shift = (round(dx / 2 ** k), round(dy / 2 ** k))
-        if shift == (0, 0):
-            continue
-        copy = layer.copy()
-        ink = QPainter(layer)
-        ink.setCompositionMode(QPainter.CompositionMode.CompositionMode_Source)
-        ink.setOpacity(.5)
-        ink.drawImage(shift[0], shift[1], copy)
-        ink.end()
-        moved[0] += shift[0] / 2
-        moved[1] += shift[1] / 2
-    p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
-    p.setRenderHint(QPainter.RenderHint.Antialiasing, False)
-    p.drawImage(QRectF(-across - moved[0] / share, -down - moved[1] / share, layer.width() / share,
-                       layer.height() / share), layer)
+def _through_shutter(p, w, h, dpr, view, travel):
+    """The page while it whips past."""
+    def paint(ink, share, margin):
+        view.device, view.margin = share, margin
+        view.paint_page(ink)
+    shutter(p, w, h, dpr, travel, paint, (view.over_x, view.over_y), view.at_y((view.focus + 1) * ROW))
 
 
 def _through_fade(p, w, h, dpr, view):

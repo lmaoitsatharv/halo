@@ -22,6 +22,15 @@ The curated collection is bundled with Halo and needs no account. Your choices s
 
 **Code** and **Code colour** are included with Halo. Both type the song live into a code editor: every lyric line is a numbered line, and every phrase a statement, so "I need you" is typed as `i.need(you);`. The title and artist stand at the top as comments, and an instrumental break leaves an empty line. One typist has a block cursor; the other, "you", takes every second line. The camera follows the cursor, leans in and out, sways a few degrees and whips back for each new line. Code is always orange and white. Code colour takes everything from your song: the words, both cursors, the tab, the line numbers and the page, with two dim lights moving under it that swell with the loud moments Halo hears when **Music sync** or **Momentum** is on. Click a line to jump to it. In rooms that show only words (Lyrics only, Flow lyrics and Reflection wallpaper) the editor fills the window; elsewhere it is a panel, and as floating lyrics it is only outlined letters. Lines in right-to-left scripts, Chinese, Japanese and Thai are kept whole as text in quotes. Letters are timed by the same word timing as the other word-based styles. Under Reduce motion the camera holds still and words appear whole.
 
+**Marker**, **Departures**, **Opening titles** and **Cutout** are included too. Each films your lyrics as something real, with a moving camera, cuts between lines and the colours of your song.
+
+- **Marker** prints the song on paper: a book, a newspaper, a typed letter, a dictionary, a telegram, a notebook. A highlighter runs over every word as it is sung, and the picture cuts from one document to another.
+- **Departures** is a split-flap station board. Every letter clatters round to the right one just as its word is sung, and the time beside a line is its place in the song. The board clears in a break and wakes before the singing returns.
+- **Opening titles** gives every line a shot of its own: a wide title in a beam of light, a close-up, a stack, a silhouette, or lettering over a glossy floor. Words light up as they are sung. In a break the letters turn to haze, lit by your cover.
+- **Cutout** lays down words cut from magazines in stop-motion, over torn and dotted pieces of your cover. Some words bring a small picture with them. In a break the camera rises over everything laid so far.
+
+Like Code, they fill the window in rooms that show only words and are a panel elsewhere; as floating lyrics only the words and what carries them are drawn. Each opens on the song's title, if there is time before the first line. Click a line to jump to it. They use the same word timing as the other word-based styles. Under Reduce motion the camera and the pictures hold still.
+
 The included Ship, Fisheye and Visual styles remain available. Their line symbols are Lucide icons drawn as outlines, matched to words by Halo's own English word list, with a sparkle standing in for words it does not know. Ship's symbol follows the first visual line when lyrics wrap. Source-marked singing breaks keep an empty position in the lyric flow.
 
 ## Immersive rooms

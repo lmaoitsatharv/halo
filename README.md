@@ -2,7 +2,7 @@
 
 A Windows companion for the music you play, inspired by ambient music lighting and desktop lyrics. It follows **Spotify**, a browser tab (Spotify or Apple Music on the web, YouTube, YouTube Music) or a music app. Independent software; not affiliated with Spotify, Apple, Google, Lumn or Verci.
 
-> **Version:** this guide describes **Halo 0.9.0**. Since 0.6.0 Halo has been the **Gallery wall** design; 0.4.0 and 0.5.0 used a dark glass window with a sidebar, with the same pages and settings.
+> **Version:** this guide describes **Halo 0.10.0**. Since 0.6.0 Halo has been the **Gallery wall** design; 0.4.0 and 0.5.0 used a dark glass window with a sidebar, with the same pages and settings.
 
 ## Download for Windows
 
@@ -25,7 +25,20 @@ Keep **Halo.exe**, **_internal** and **licenses** together in the extracted fold
 
 ![Halo's Listening page on the light wall, playing its original visual demo](docs/images/halo-desktop.png)
 
-## What's new in 0.9.0
+## What's new in 0.10.0
+
+Four new lyric styles film your song as something real, with a moving camera, a cut for every line and your song's own colours. All four are in **Lyrics**, beside Code.
+
+- **Marker.** Your song on a printed page, filmed up close while a highlighter runs over every word. It cuts between a book, a newspaper, a typed letter, a notebook and more.
+- **Departures.** A station board that clatters into each line, flap by flap, as it is sung.
+- **Opening titles.** The first minute of a film: wide lettering, light pouring through haze and a new shot for every line.
+- **Cutout.** Stop-motion paper, with words cut from magazines and laid over torn pieces of your cover.
+
+They look best full screen, in the rooms that show only words: **Lyrics only**, **Flow lyrics** and **Reflection wallpaper** in **Immersive**. They work as floating lyrics on your desktop too. Under **Reduce motion** the camera and the pictures hold still.
+
+![Marker, Departures, Opening titles and Cutout](docs/images/halo-filmed-lyrics.png)
+
+## In 0.9.0
 
 - **Liquid is real water now.** One body of water runs round your screen: slow swells, drops that gather on the top edge, beads sliding down the sides and a pool rocking along the bottom. A beat lifts it and sends out ripples; it no longer races round the screen with **Momentum**.
 - **Code, a new lyric style.** The song is typed live into a code editor as it is sung, so "I need you" becomes `i.need(you);`. Two people type in turn, and the camera follows the cursor, sways and whips back for every new line. **Code** is orange and white.
@@ -126,6 +139,10 @@ The lyric-style selector controls the main preview, floating lyrics and all imme
 - **Visual:** one large word and symbol at a time, with soft transitions.
 - **Code:** the song typed live into a code editor, letter by letter, in orange and white. A camera follows the cursor, sways and whips back for each new line.
 - **Code colour:** the same editor in your song's own colours, with a light under the page that swells with the music.
+- **Marker:** your song on a printed page, filmed up close while a highlighter runs over every word, cutting from one document to the next.
+- **Departures:** a station board that clatters into each line, flap by flap, as it is sung.
+- **Opening titles:** the first minute of a film, with wide lettering, light through haze and a new shot for every line.
+- **Cutout:** stop-motion paper, with words cut from magazines and laid over torn pieces of your cover.
 
 Open **Modes** (or **Browse modes** in Immersive's menu, or **Modes** in the tray menu) to browse live previews of more lyric styles, immersive rooms and halo lights. **Add to my modes** saves a look to its usual selector; **Use mode** adds and applies it. Search, category filters, **My modes** and **Hide included** help keep your collection organised.
 

@@ -2,7 +2,7 @@ import colorsys
 from collections import OrderedDict
 import math
 import time
-from PySide6.QtCore import Qt, QEvent, QRectF, QRect, QPointF
+from PySide6.QtCore import Qt, QEvent, QPoint, QRectF, QRect, QPointF
 from PySide6.QtGui import (QColor, QFont, QImage, QPainter, QPen, QLinearGradient,
                           QRadialGradient, QPainterPath, QPixmap)
 from PySide6.QtWidgets import QWidget
@@ -10,6 +10,7 @@ from .models import floating_geometry, TAGLINE
 from .glow import paint_edge_glow
 from .taskbar import allow_taskbar_reveal
 from .extra_lyrics import LINE_BASED_STYLES, paint_lyric_mode
+from .filmed import FILMED
 from .room_light import mix
 from .lens import (COLUMN_SHARE, LENS_STRENGTH, MIN_CANVAS, lens_disabled, lens_geometry, magnification,
                    output_y, shared_lens, warp_source)
@@ -122,6 +123,7 @@ class LyricCanvas(QWidget):
         self._lens_image = None
         self._hit_rows = []
         self.full_bleed = False      # the canvas is the whole room, not a panel in it
+        self.in_room = False         # the room draws a filmed style itself, under its own halo
         self.setMinimumHeight(110)
         self.setAccessibleName("Animated lyrics")
         self.setToolTip("")
@@ -133,7 +135,7 @@ class LyricCanvas(QWidget):
         self.update()
 
     def set_full_bleed(self, on):
-        """Code takes the whole window in the rooms that show only words, and paints no page of its own there."""
+        """Code and the filmed styles take the whole window in the rooms that show only words."""
         if on != self.full_bleed:
             self.full_bleed = on
             self.setCursor(Qt.CursorShape.ArrowCursor if on else Qt.CursorShape.PointingHandCursor)
@@ -336,22 +338,41 @@ class LyricCanvas(QWidget):
         self._text(p, shape, w / 2, h * .43, WHITE)
 
     def paintEvent(self, event):
+        if self.in_room and self.controller.lyrics.lines:
+            return
+        p = QPainter(self)
+        self.paint_onto(p)
+        p.end()
+
+    def filmed(self):
+        return canonical_lyric_style(getattr(self.controller, "lyric_style", "fisheye_visual")) in FILMED
+
+    def paint_onto(self, p):
+        """This moment of the lyrics, drawn on any painter whose origin is the canvas's own corner."""
         controller = self.controller
         if self.scene_mode in _WhiterWords.ROOMS and self.mode != "floating":
             self.controller = _WhiterWords(controller)
         try:
-            self._paint_words()
+            self._paint_words(p)
         finally:
             self.controller = controller
 
-    def _paint_words(self):
+    def draw_into(self, p):
+        """This moment drawn into a preview, scaled as its painter is. A filmed picture keeps the painter's round corners."""
+        if self.filmed():
+            p.save()
+            p.setClipRect(QRectF(self.rect()), Qt.ClipOperation.IntersectClip)
+            self.paint_onto(p)
+            p.restore()
+        else:
+            self.render(p, QPoint(), renderFlags=QWidget.RenderFlag.DrawChildren)
+
+    def _paint_words(self, p):
         c = self.controller
-        p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         self._hit_rows = []
         if not c.lyrics.lines:
             self._empty(p)
-            p.end()
             return
         position = c.position + c.offset / 1000
         lines = c.lyrics.lines
@@ -372,7 +393,6 @@ class LyricCanvas(QWidget):
         presence = (lyric_presence(lines, position, bool(getattr(c, "reduced_motion", False)))
                     if style in BREAK_BLANK_STYLES else 1.)
         if presence <= .01:
-            p.end()
             return
         if presence < .99:
             outer = p
@@ -386,10 +406,9 @@ class LyricCanvas(QWidget):
             p.end()
             outer.setOpacity(presence)
             outer.drawPixmap(0, 0, layer)
-            outer.end()
+            outer.setOpacity(1.)
             return
         self._paint_style(p, style, index, word_index, fraction, motion, transition)
-        p.end()
 
     def _paint_style(self, p, style, index, word_index, fraction, motion, transition):
         if paint_lyric_mode(self, p, style, index, word_index, fraction, motion, transition):

@@ -1,0 +1,50 @@
+"""The filmed lyric styles: what they are called, and the stage each one is played on.
+
+A filmed style is a picture of its own, so it takes the whole window in a room that shows only words, as Code
+does, and is a framed panel everywhere else. On the desktop only its words are drawn. Everything they share is
+in film.py; every style has a module of its own with a Stage in it.
+"""
+from .code_lyrics import CODE, CODE_COLOUR
+
+
+FILMED_LYRIC_STYLES = (
+    ("lyric_marker", "Marker", "Your song on a printed page, filmed up close while a marker runs over every word."),
+    ("lyric_departures", "Departures", "A station board that clatters into each line, flap by flap, as it is sung."),
+    ("lyric_titles", "Opening titles", "The first minute of a film: wide lettering, light through haze, a new shot for every line."),
+    ("lyric_cutout", "Cutout", "Stop-motion paper: words cut from magazines, laid over pieces of your cover."),
+)
+FILMED = frozenset(key for key, _, _ in FILMED_LYRIC_STYLES)
+
+# How much of a room Code's page hides when it fills it; moving rooms still breathe through it.
+PAGE_COVER = {"flow_lyrics": .8, "water": .88}
+
+
+def fills(style, scene, words_only=False):
+    """Whether these lyrics are a page of their own there: in a room with nothing else in it."""
+    return (style in FILMED or style in (CODE, CODE_COLOUR)) and (scene == "lyrics" or words_only)
+
+
+def page_cover(style, scene):
+    return 1. if style in FILMED else PAGE_COVER.get(scene, 1.)
+
+
+def stage(style):
+    """A new stage for this style. Imported only when it is wanted."""
+    if style == "lyric_marker":
+        from .marker_lyrics import MarkerStage as Stage
+    elif style == "lyric_departures":
+        from .departures_lyrics import DeparturesStage as Stage
+    elif style == "lyric_titles":
+        from .titles_lyrics import TitlesStage as Stage
+    elif style == "lyric_cutout":
+        from .cutout_lyrics import CutoutStage as Stage
+    else:
+        raise KeyError(style)
+    return Stage()
+
+
+def paint_filmed(canvas, p, style, phase):
+    held = getattr(canvas, "_film", None)
+    if held is None or held[0] != style:
+        held = canvas._film = (style, stage(style))
+    held[1].show(canvas, p, phase)

@@ -1,0 +1,307 @@
+"""Departures: the song on a split-flap board. What the flaps say when, the camera, the surfaces and awkward songs."""
+import math
+import os
+import unittest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from PySide6.QtCore import QObject, QPointF, QRectF, Signal
+from PySide6.QtGui import QColor, QImage, QPainter
+from PySide6.QtWidgets import QApplication
+
+from halo import departures_lyrics as departures
+from halo.departures_lyrics import (BOUNCE, LANDSCAPE, PITCH, PORTRAIT, Board, DeparturesStage, clusters,
+                                     flaps)
+from halo.film import Script
+from halo.lyric_rendering import WordTimeline
+from halo.models import LyricLine, Lyrics, LyricWord, Track
+from halo.widgets import LyricCanvas
+from qt_support import ensure_system_fonts
+
+
+def timed(start, text, pace=.3):
+    parts = text.split(" ")
+    words = tuple(LyricWord(part + (" " if i < len(parts) - 1 else ""), start + i * pace, start + (i + 1) * pace)
+                  for i, part in enumerate(parts))
+    return LyricLine(start, text, words=words, end=start + len(parts) * pace)
+
+
+SONG = (LyricLine(0, ""), timed(3, "Neon on the window, rain on the glass"),
+        timed(6.4, "You were only passing through"),
+        timed(8.6, "I kept your voice in a cassette, played it till the tape ran out", .22), LyricLine(12, ""),
+        timed(17, "So run", .6), timed(19.5, "Run with me until the morning"), LyricLine(22, ""))
+HURRIED = tuple(timed(1 + i * 1.7, text, .12) for i, text in enumerate((
+    "Up at the crack of it, back in the thick of it, never been sick",
+    "Pen in the pocket and foot on the pedal and eyes on hooks",
+    "They want a minute, I give 'em a second, they give me looks",
+    "I got a city that's built on a promise and written in books",
+    "Hey, one more time", "Everybody talking but nobody listening, everybody shook")))
+AWKWARD = (LyricLine(1, "夜の光が静かに落ちて"), LyricLine(3, "君と baby 歩く 🔥"), LyricLine(5, "يا نور عيني يا حبيبي"),
+           LyricLine(7, "आज रात को चलो"),
+           LyricLine(9, "Supercalifragilisticexpialidociousness forever-and-ever-and-ever"),
+           LyricLine(11, "?!"), LyricLine(12, "ฉันรักเธอ มากกว่า"), LyricLine(14, "Ça va, señor? Größe Łódź"),
+           LyricLine(16, " ".join(["again"] * 220)), LyricLine(40, "x" * 2000), LyricLine(48, ""))
+
+
+class Player(QObject):
+    trackChanged = Signal()
+    lyricsChanged = Signal()
+    settingChanged = Signal()
+
+    def __init__(self, lines=SONG, title="Passing Through", artist="The Late Ferry", still=False):
+        super().__init__()
+        self.lyrics, self.track = Lyrics(list(lines)), Track(title, artist, "Album", 60, 0, True, True)
+        self.halo_primary, self.halo_secondary = QColor("#2f7bff"), QColor("#ff5fb0")
+        self.primary = self.secondary = QColor("#ffffff")
+        self.lyric_style, self.reduced_motion, self.generation, self.offset = "lyric_departures", still, 1, 0
+        self.position = self.motion_time = self.pulse = 0.
+
+    def seek(self, position):
+        self.position = position
+
+
+def board(lines=SONG, columns=LANDSCAPE[0], rows=LANDSCAPE[1], single=False):
+    return Board(Script(lines, WordTimeline(lines, 60), "Passing Through", "The Late Ferry"), columns, rows, single)
+
+
+def sung(made):
+    """(word, call) for every word of a song whose words all fit on a row."""
+    for shot in made.shots:
+        if shot.calls:
+            words = made.script.verses[shot.verse].words
+            assert len(words) == len(shot.calls)
+            yield from zip(words, shot.calls)
+
+
+def reading(made, position):
+    """{row: text} as a stranger would read the board: letters at rest, with a dot for every flap still moving."""
+    result = {}
+    for row in range(made.rows):
+        faces = [departures.at_rest(cell, position) for cell in made.shown(position, row)]
+        result[row] = "".join("·" if moving else face[0].text or " " for face, moving in faces)
+    return result
+
+
+class Stood(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+        ensure_system_fonts()
+
+    def canvas(self, player, w=640, h=360, mode="immersive", page=True):
+        canvas = LyricCanvas(player, mode)
+        canvas.scene_mode = "lyrics"
+        canvas.resize(w, h)
+        canvas.set_full_bleed(page)
+        self.addCleanup(canvas.deleteLater)
+        return canvas
+
+    def frame(self, canvas, seconds):
+        player = canvas.controller
+        player.position = seconds
+        player.motion_time = 0. if player.reduced_motion else 100. + seconds
+        image = QImage(max(1, canvas.width()), max(1, canvas.height()), QImage.Format.Format_ARGB32_Premultiplied)
+        image.fill(0)
+        p = QPainter(image)
+        canvas.paint_onto(p)
+        p.end()
+        return image
+
+    def stage(self, canvas):
+        return canvas._film[1]
+
+
+class BoardTests(Stood):
+    def test_every_word_has_landed_when_it_is_sung_and_not_before(self):
+        for lines in (SONG, HURRIED):
+            made = board(lines)
+            for word, call in sung(made):
+                with self.subTest(word=word.text, at=word.begin):
+                    left, right = int(call.left), int(call.right)
+                    printed = word.text.upper()
+                    faces = [departures.at_rest(cell, word.begin + .15 + BOUNCE)[0][0].text
+                             for cell in made.shown(word.begin + .15 + BOUNCE, call.row) if left <= cell.x < right]
+                    self.assertEqual("".join(faces), printed)
+                    cells = [cell for cell in made.shown(word.begin + .15, call.row) if left <= cell.x < right]
+                    self.assertTrue(all(cell.flutters[-1].times[-1] <= word.begin + .15
+                                        or not cell.flutters[-1].faces[-1][0].text for cell in cells))
+                    first = next(flutter for flutter in cells[0].flutters if flutter.faces[-1][0].text == printed[0]
+                                 and abs(flutter.due - word.begin) < 1e-6)
+                    self.assertLessEqual(first.times[-1], word.begin + 1e-6)
+                    if len(printed) > 1:
+                        self.assertNotEqual(reading(made, word.begin - .11)[call.row][left:right], printed)
+
+    def test_letters_travel_the_drum_and_come_last_to_the_right_one(self):
+        made = board()
+        shot = next(shot for shot in made.shots if shot.kind == "giant")
+        call = shot.calls[0]
+        cell = next(cell for cell in made.cells(made.page(call.begin), call.row) if cell.x == call.left)
+        faces = [face[0].text for face in cell.flutters[1].faces]
+        self.assertEqual(faces[-3:], ["Q", "R", "S"])
+        self.assertTrue(all(a < b for a, b in zip(cell.flutters[1].times, cell.flutters[1].times[1:])))
+
+    def test_the_board_depends_only_on_the_place_in_the_song(self):
+        moments = [k * .37 for k in range(1, 70)]
+        played = board()
+        forwards = {at: reading(played, at) for at in moments}
+        sought = board()
+        for at in sorted(moments, key=lambda at: math.sin(at * 91)):
+            self.assertEqual(reading(sought, at), forwards[at])
+
+    def test_the_title_stands_before_the_first_line_and_a_break_clears_the_board(self):
+        made = board()
+        text = reading(made, 2.2)
+        self.assertIn("PASSING THROUGH", " ".join(text.values()))
+        self.assertIn("THE LATE FERRY", " ".join(text.values()))
+        self.assertFalse("".join(reading(made, 15.2).values()).replace("·", "").strip())
+
+    def test_lines_break_between_words_and_the_time_belongs_to_the_line(self):
+        made = board()
+        for page in made.pages[1:]:
+            for row in page.rows.values():
+                self.assertLessEqual(row.span[1], made.left + made.columns)
+        self.assertIn("0:08", " ".join(reading(made, 8.9).values()).replace("·", ""))
+
+    def test_letters_keep_their_accents_and_joined_scripts_stay_whole(self):
+        self.assertEqual([flap.text for flap, _ in flaps("cafe\u0301s", 22)], ["C", "A", "F", "É", "S"])
+        self.assertEqual([flap.text for flap, _ in flaps("Größe", 22)], ["G", "R", "Ö", "S", "S", "E"])
+        for word in ("حبيبي", "चलो", "ฉันรักเธอ"):
+            self.assertEqual([flap.text for flap, _ in flaps(word, 22)], [word])
+        self.assertEqual([flap.wide for flap, _ in flaps("夜の", 22)], [1.5, 1.5])
+        self.assertEqual(len(clusters("👩‍🚀🔥")), 2)
+
+
+class ReadingTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def test_the_last_word_of_a_row_is_seen_long_enough_to_read(self):
+        for made in (board(), board(columns=PORTRAIT[0], rows=PORTRAIT[1])):
+            for shot in made.shots:
+                for k, (last, after) in enumerate(zip(shot.calls, shot.calls[1:]), 1):
+                    if last.row == after.row or shot.tight:
+                        continue
+                    self.assertLess(DeparturesStage._row_at(shot.calls, last.begin + .27)[0], k, (shot.verse, last))
+
+    def test_on_a_single_row_the_whole_title_passes_and_then_the_artist(self):
+        for wait, said in ((9., "PASSING THROUGH THE LATE FERRY"), (2.2, "PASSING THROUGH")):
+            line = [LyricLine(wait, "here we go")]
+            made, seen = board(line, 11, 1, True), []
+            for k in range(round(wait * 20) - 12):
+                text = reading(made, k / 20)[0]
+                if "·" not in text and text.strip() and text.strip() not in seen:
+                    seen.append(text.strip())
+            self.assertEqual(" ".join(seen), said)
+
+
+class FilmTests(Stood):
+    def test_the_word_being_sung_is_in_the_picture_through_a_whole_song(self):
+        for w, h in ((1280, 720), (900, 1400)):
+            canvas, seen = self.canvas(Player(), w, h), []
+            film, draw = DeparturesStage._view, departures._Scene.shoot
+            DeparturesStage._view = lambda stage, f, size: seen.append(film(stage, f, size)) or seen[-1]
+            departures._Scene.shoot = lambda scene, p: scene.pieces(scene.view, 1., 0.)
+            whip, DeparturesStage._whip = DeparturesStage._whip, staticmethod(lambda p, f, travel, scene: None)
+            try:
+                for k in range(round(22 * 40)):
+                    at = k / 40
+                    self.frame(canvas, at)
+                    made = self.stage(canvas).board
+                    shot = made.shot(at)
+                    call = next((call for call in reversed(shot.calls) if call.begin <= at), None)
+                    following = next((other.begin for other in shot.calls if other.begin > at), math.inf)
+                    if call is None or at < call.begin + .15 or at > following - .3 or at > shot.end:
+                        continue
+                    box = seen[-1].mapRect(QRectF(call.left, call.row * PITCH + .3, call.right - call.left, .92))
+                    with self.subTest(size=(w, h), at=at, kind=shot.kind):
+                        self.assertGreaterEqual(box.left(), -w * .01)
+                        self.assertLessEqual(box.right(), w * 1.01)
+                        self.assertGreaterEqual(box.top(), h * .04)
+                        self.assertLessEqual(box.bottom(), h * .82)
+                        self.assertGreaterEqual(box.height(), 24)
+            finally:
+                DeparturesStage._view, departures._Scene.shoot, DeparturesStage._whip = film, draw, staticmethod(whip)
+
+    def test_a_seek_lands_without_a_glide(self):
+        here, there = self.canvas(Player()), self.canvas(Player())
+        for k in range(20):
+            self.frame(here, 4 + k / 60)
+        for canvas in (here, there):
+            self.frame(canvas, 17.8)
+        one, two = self.stage(here).camera, self.stage(there).camera
+        self.assertEqual((one.x, one.y, one.zoom), (two.x, two.y, two.zoom))
+        self.assertAlmostEqual(one.roll, two.roll, 1)
+        self.assertEqual(self.stage(here).turned, self.stage(there).turned)
+
+    def test_reduced_motion_holds_still_and_words_are_there_at_once(self):
+        canvas = self.canvas(Player(still=True))
+        before, begun = self.frame(canvas, 17.59), self.frame(canvas, 17.6)
+        self.assertNotEqual(before, begun)
+        self.assertEqual(begun, self.frame(canvas, 17.9))
+        made = self.stage(canvas).board
+        for word, call in sung(made):
+            for at, shown in ((word.begin - .01, False), (word.begin, True)):
+                text = "".join(departures.at_rest(cell, at, True)[0][0].text for cell in made.shown(at, call.row, True)
+                               if call.left <= cell.x < call.right)
+                self.assertEqual(text == word.text.upper(), shown, (word.text, at))
+
+    def test_a_click_on_a_row_finds_its_line(self):
+        canvas = self.canvas(Player())
+        for k in range(30):
+            self.frame(canvas, 7.4 + k / 60)
+        lines = {line for _, line in canvas._hit_rows}
+        self.assertIn(2, lines)
+        self.assertTrue(lines <= {1, 2, 3})
+        stage = self.stage(canvas)
+        self.assertTrue(any(line == 2 and box.contains(QPointF(320, 360 * .455)) for box, line in canvas._hit_rows),
+                        (stage.camera.x, stage.camera.y))
+
+    def test_a_new_song_starts_a_new_board(self):
+        player = Player()
+        canvas = self.canvas(player)
+        self.frame(canvas, 7.)
+        old = self.stage(canvas).board
+        player.lyrics, player.track = Lyrics(list(SONG[:3])), Track("Another", "Someone", "", 60, 0, True, True)
+        player.generation += 1
+        self.frame(canvas, .1)
+        self.assertIsNot(self.stage(canvas).board, old)
+        self.assertIn("ANOTHER", " ".join(reading(self.stage(canvas).board, 2.).values()).replace("·", ""))
+
+    def test_pictures_kept_stay_within_the_budget(self):
+        canvas = self.canvas(Player(HURRIED), 960, 540)
+        for k in range(240):
+            self.frame(canvas, k / 24)
+            store = self.stage(canvas).store
+            self.assertLessEqual(store.pixels, store.budget)
+        self.assertEqual(store.pixels, sum(image.width() * image.height() for image in store.items.values()))
+
+    def test_flaps_run_through_nothing_when_a_song_has_no_other_such_letters(self):
+        # The only wide letters are pictures, so there is nothing to run through but empty flaps.
+        for lines in ((LyricLine(1, "🔥🔥 👨‍👩‍👧‍👦"),), (LyricLine(1, "夜"), LyricLine(3, "🎵🎵"))):
+            canvas = self.canvas(Player(lines, "♪", ""), 320, 180)
+            for k in range(120):
+                self.frame(canvas, k / 30)
+
+    def test_awkward_songs_and_sizes(self):
+        shapes = (((640, 360), "immersive", True), ((420, 180), "immersive", False), ((40, 20), "immersive", True),
+                  ((1, 1), "immersive", True), ((500, 110), "floating", False))
+        for lines, title in ((AWKWARD, ""), ((LyricLine(0, "I"),), "x" * 200), ((LyricLine(0, "♪"),), "♪")):
+            for (w, h), mode, page in shapes:
+                canvas = self.canvas(Player(lines, title), w, h, mode, page)
+                for at in (0., 1.6, 5.4, 9.7, 11.2, 12.4, 14.4, 20., 41., 55.):
+                    self.frame(canvas, at)
+
+    def test_on_the_desktop_only_the_flaps_are_drawn(self):
+        canvas = self.canvas(Player(), 1000, 220, "floating", False)
+        self.frame(canvas, 17.5)
+        image = self.frame(canvas, 17.95)
+        self.assertEqual(image.pixelColor(5, 5).alpha(), 0)
+        self.assertEqual(image.pixelColor(500, 8).alpha(), 0)
+        solid = [x for x in range(1000) if image.pixelColor(x, 130).alpha() > 250]
+        self.assertGreater(len(solid), 300)
+        self.assertGreater(max(image.pixelColor(x, 130).lightnessF() for x in solid), .5)
+
+
+if __name__ == "__main__":
+    unittest.main()

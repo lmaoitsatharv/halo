@@ -3,7 +3,7 @@ import math
 import time
 from dataclasses import replace
 from pathlib import Path
-from PySide6.QtCore import (Qt, QRectF, QPointF, QPoint, QSize, Property, QTimer,
+from PySide6.QtCore import (Qt, QRectF, QPointF, QSize, Property, QTimer,
                             QPropertyAnimation, QEasingCurve, QSignalBlocker)
 from PySide6.QtGui import (QColor, QPainter, QPen, QPainterPath, QPixmap, QIcon,
                           QLinearGradient, QRadialGradient, QFont, QFontMetrics)
@@ -14,7 +14,8 @@ from .models import Lyrics, parse_lrc, DEMO_LRC, floating_geometry
 from .widgets import LyricCanvas, tint
 from .lens import lens_status_text
 from .glow import HALO_MODES, paint_edge_glow
-from .code_lyrics import PAGE_COVER, fills, paint_editor_ground
+from .code_lyrics import paint_editor_ground
+from .filmed import fills, page_cover
 from .liquid import Tide, water_rate
 from .momentum import Momentum, momentum_rate
 from .lyric_rendering import LYRIC_STYLES, canonical_lyric_style
@@ -473,14 +474,15 @@ class PreviewScreen(QWidget):
         page = not floating and fills(canonical_lyric_style(self.c.lyric_style), scene, layout.get("words_only", False))
         if page:
             rect = QRectF(0, 0, 1000, 625)
-            paint_editor_ground(p, rect, self.proxy, PAGE_COVER.get(scene, 1.))
+            if not canvas.filmed():
+                paint_editor_ground(p, rect, self.proxy, page_cover(self.c.lyric_style, scene))
         canvas.set_full_bleed(page)
         canvas.scene_mode = scene
         canvas.resize(round(rect.width()), round(rect.height()))
         canvas.set_alignment(alignment)
         p.save()
         p.translate(rect.topLeft())
-        canvas.render(p, QPoint(), renderFlags=QWidget.RenderFlag.DrawChildren)
+        canvas.draw_into(p)
         p.restore()
 
     def paintEvent(self, event):

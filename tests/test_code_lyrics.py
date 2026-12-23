@@ -11,7 +11,7 @@ from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, Qt, Signal
 from PySide6.QtGui import QColor, QImage, QMouseEvent, QPainter
 from PySide6.QtWidgets import QApplication, QWidget
 
-from halo import code_lyrics
+from halo import code_lyrics, film, filmed
 from halo.code_lyrics import Document, accent, paint_editor_ground, slug, tokens, write_line
 from halo.immersive import Immersive
 from halo.lyric_rendering import BREAK_BLANK_STYLES, LYRIC_STYLES, WordTimeline
@@ -113,7 +113,7 @@ class GrammarTests(unittest.TestCase):
         starts = [0, row.text.index("right"), row.text.index("i.need")]
         self.assertEqual([row.roles[k] for k in starts],
                          [code_lyrics.OBJECT, code_lyrics.OTHER, code_lyrics.OBJECT])
-        self.assertEqual(code_lyrics.ORANGE.inks[code_lyrics.OTHER], code_lyrics.INK.name())
+        self.assertEqual(code_lyrics.ORANGE.inks[code_lyrics.OTHER], film.INK.name())
         self.assertEqual(row.roles[row.text.index("here")], code_lyrics.OTHER_METHOD)
         self.assertEqual(row.roles[row.text.index("you")], code_lyrics.PLAIN)
 
@@ -206,10 +206,10 @@ class ColourTests(unittest.TestCase):
                                                 halo_secondary=QColor(second)))
             self.assertNotEqual(look.inks[code_lyrics.OBJECT], look.inks[code_lyrics.OTHER])
             # The brightest the page gets: both lights at their strongest over it.
-            behind = max(map(code_lyrics._luminance, look.ground + look.pools))
+            behind = max(map(film.luminance, look.ground + look.pools))
             self.assertLess(behind, .09)
             for ink in look.inks:
-                contrast = (code_lyrics._luminance(QColor(ink)) + .05) / (code_lyrics._luminance(look.ground[0]) + .05)
+                contrast = (film.luminance(QColor(ink)) + .05) / (film.luminance(look.ground[0]) + .05)
                 self.assertGreater(contrast, 3.9, (first, second, ink))
 
     def test_the_light_under_the_page_moves_and_swells_with_the_music(self):
@@ -237,8 +237,8 @@ class ColourTests(unittest.TestCase):
         for name in ("#1a0a6b", "#5a0010", "#003a10", "#ff0000", "#fff04a"):
             c = controller(halo_primary=QColor(name), halo_secondary=QColor(name),
                            primary=QColor(name), secondary=QColor(name))
-            ground = code_lyrics._luminance(code_lyrics.GROUND)
-            contrast = (code_lyrics._luminance(accent(c)) + .05) / (ground + .05)
+            ground = film.luminance(code_lyrics.GROUND)
+            contrast = (film.luminance(accent(c)) + .05) / (ground + .05)
             self.assertGreater(contrast, 4.4, name)
 
 
@@ -285,7 +285,7 @@ class CanvasTests(unittest.TestCase):
 
     def test_it_is_an_included_style(self):
         self.assertIn("lyric_code", BASE_MODE_KEYS["lyrics"])
-        self.assertEqual(BASE_MODE_KEYS["lyrics"][-2:], ("lyric_code", "lyric_code_colour"))
+        self.assertEqual(BASE_MODE_KEYS["lyrics"][3:5], ("lyric_code", "lyric_code_colour"))
         names = [entry[:2] for entry in LYRIC_STYLES]
         for style in (("lyric_code", "Code"), ("lyric_code_colour", "Code colour")):
             self.assertIn(style, names)
@@ -347,7 +347,7 @@ class CanvasTests(unittest.TestCase):
         whip = [v for t, v in smears.items() if turned <= t < turned + .7]
         # A whip smears the page across a good part of the screen for a moment, as a real camera would.
         self.assertGreater(max(whip), .05)
-        self.assertLessEqual(max(whip), code_lyrics.SMEAR)
+        self.assertLessEqual(max(whip), film.SMEAR)
         self.assertLess(sum(v > 0 for v in whip), 60 * .55)
         self.assertEqual(max(v for t, v in smears.items() if not turned <= t < turned + .7), 0)
 
@@ -365,11 +365,11 @@ class CanvasTests(unittest.TestCase):
         self.assertLess(max(abs(b - a) for a, b in zip(rolls, rolls[1:])), .2)
 
     def test_each_line_leans_by_its_own_amount_and_the_same_every_time(self):
-        leans = [code_lyrics.tilt(4., line) - code_lyrics.SWAY * code_lyrics.sway(4.) for line in range(3, 40)]
+        leans = [film.tilt(4., line) - film.SWAY * film.sway(4.) for line in range(3, 40)]
         self.assertTrue(all((a > 0) != (b > 0) for a, b in zip(leans, leans[1:])))
         self.assertGreater(len({round(abs(lean), 2) for lean in leans}), 25)
-        self.assertEqual(leans[0], code_lyrics.tilt(4., 3) - code_lyrics.SWAY * code_lyrics.sway(4.))
-        self.assertLessEqual(max(abs(code_lyrics.sway(t / 10)) for t in range(6000)), 1.1)
+        self.assertEqual(leans[0], film.tilt(4., 3) - film.SWAY * film.sway(4.))
+        self.assertLessEqual(max(abs(film.sway(t / 10)) for t in range(6000)), 1.1)
 
     def test_a_turned_page_reaches_every_corner_and_its_lines_can_still_be_clicked(self):
         canvas = self.canvas(controller(), size=(1280, 720))
@@ -383,7 +383,7 @@ class CanvasTests(unittest.TestCase):
             self.assertGreater(abs(turned), 5)
             # The row of light behind the first typist's line runs from one side of the window to the other.
             at = stage.document.last_of(0, stage.document.focus(7.4))
-            scale = code_lyrics._page_scale(canvas)[0] * math.exp(stage.camera.zoom) * code_lyrics.breath(canvas.controller.motion_time)
+            scale = code_lyrics._page_scale(canvas)[0] * math.exp(stage.camera.zoom) * film.breath(canvas.controller.motion_time)
             middle = 360 + ((at + .5) * code_lyrics.ROW - stage.camera.y) * scale
             for x in (3, 1276):
                 y = round(360 + (middle - 360) / math.cos(math.radians(turned)) + (x - 640) * math.tan(math.radians(turned)))
@@ -558,11 +558,11 @@ class PreviewTests(unittest.TestCase):
         ensure_system_fonts()
 
     def test_the_page_fills_rooms_of_words_only(self):
-        self.assertTrue(code_lyrics.fills("lyric_code", "lyrics"))
-        self.assertTrue(code_lyrics.fills("lyric_code", "water", True))
-        self.assertTrue(code_lyrics.fills("lyric_code_colour", "lyrics"))
-        self.assertFalse(code_lyrics.fills("lyric_code", "studio"))
-        self.assertFalse(code_lyrics.fills("visual", "lyrics"))
+        self.assertTrue(filmed.fills("lyric_code", "lyrics"))
+        self.assertTrue(filmed.fills("lyric_code", "water", True))
+        self.assertTrue(filmed.fills("lyric_code_colour", "lyrics"))
+        self.assertFalse(filmed.fills("lyric_code", "studio"))
+        self.assertFalse(filmed.fills("visual", "lyrics"))
 
     def test_a_style_card_keeps_its_own_rounded_corners(self):
         from PySide6.QtCore import QRectF

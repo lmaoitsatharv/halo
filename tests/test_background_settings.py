@@ -231,7 +231,7 @@ class BackgroundSettingsTests(unittest.TestCase):
         self.assertTrue(self.studio.background_controls["background_zoom"].isEnabled())
         self.assertTrue(self.studio.background_controls["background_motion"].isEnabled())
 
-    def test_compact_layout_scrolls_and_five_lyric_modes_remain_accessible(self):
+    def test_compact_layout_scrolls_and_every_included_lyric_mode_remains_accessible(self):
         self.open_backgrounds()
         self.studio.resize(960, 600)
         self.app.processEvents()
@@ -246,7 +246,7 @@ class BackgroundSettingsTests(unittest.TestCase):
         self.assertTrue(page.viewport().rect().contains(self.studio.background_motion_note.mapTo(page.viewport(), self.studio.background_motion_note.rect().center())))
         self.studio.select(2, animate=False)
         styles = [tile for tile in self.studio.mode_tiles if tile.setting == "lyric_style"]
-        self.assertEqual(len(styles), 5)
+        self.assertEqual(len(styles), 9)
         self.assertIn("ship_visual", {tile.mode_id for tile in styles})
         for tile in styles:
             self.assertGreaterEqual(tile.width(), 130)

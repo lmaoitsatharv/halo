@@ -12,7 +12,8 @@ from PySide6.QtWidgets import (QWidget, QLabel, QPushButton, QFrame, QSlider,
                               QGraphicsDropShadowEffect)
 
 from .widgets import Artwork, LyricCanvas, tint
-from .code_lyrics import PAGE_COVER, fills, paint_editor_ground
+from .code_lyrics import paint_editor_ground
+from .filmed import fills, page_cover
 from .glow import HALO_MODES, paint_edge_glow
 from .taskbar import allow_taskbar_reveal
 from .backgrounds import BackgroundRenderer
@@ -567,9 +568,11 @@ class Immersive(QWidget):
             self.words_label.setGeometry(lyric_x + 24, top + 12, lyric_width - 48, 20)
             self.canvas.setGeometry(lyric_x, top + 38, lyric_width, body_height - 64)
             self.lyrics_status.setGeometry(lyric_x + 24, bottom - 20, lyric_width - 48, 20)
-        # Code is a page of its own: with nothing else in the room it takes the whole window, under the controls.
+        # Code and the filmed styles are pages of their own: with nothing else in the room they take the whole window,
+        # under the controls.
         style = canonical_lyric_style(getattr(self.controller, "lyric_style", "ship"))
         self.canvas.set_full_bleed(fills(style, self.scene, lyrics_only))
+        self.canvas.in_room = self.canvas.full_bleed and self.canvas.filmed()
         if self.canvas.full_bleed:
             self.canvas.setGeometry(self.rect())
             self.header.raise_()
@@ -812,7 +815,7 @@ class Immersive(QWidget):
         painter.end()
 
     def _page_level(self):
-        """How far the Code lyrics' page covers the room; it comes and goes with the words, without a cut."""
+        """How far a page of lyrics covers the room; it comes and goes with the words, without a cut."""
         now = time.monotonic()
         elapsed, self._page_at = now - self._page_at, now
         shown = self.canvas.full_bleed and bool(self.controller.lyrics.lines)
@@ -826,13 +829,46 @@ class Immersive(QWidget):
         c, w, h = self.controller, self.width(), self.height()
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        page = self._page_level() * PAGE_COVER.get(self.scene, 1.)
+        page = self._page_level() * page_cover(getattr(c, "lyric_style", ""), self.scene)
         if page < 1:
             self._paint_room(p, w, h)
-        if page > 0:
+        if page > 0 and self.canvas.in_room:
+            self._paint_film(p, page)
+        elif page > 0:
             paint_editor_ground(p, self.rect(), c, page)
         if getattr(c, "glow", False) and c.track.connected and c.track.playing and getattr(c, "intensity", 0) > 0:
             paint_edge_glow(p, w, h, c)
+
+    def _paint_film(self, p, page):
+        """A filmed lyric style over the whole window, shaded at the top and bottom while the controls show."""
+        w, h = self.width(), self.height()
+        if page < 1 or not self.controller.lyrics.lines:
+            p.save()
+            p.setOpacity(page)
+            if self.controller.lyrics.lines:
+                dpr = self.devicePixelRatioF()
+                picture = QPixmap(max(1, round(w * dpr)), max(1, round(h * dpr)))
+                picture.setDevicePixelRatio(dpr)
+                picture.fill(QColor("#08080c"))
+                ink = QPainter(picture)
+                self.canvas.paint_onto(ink)
+                ink.end()
+                p.drawPixmap(0, 0, picture)
+            else:
+                p.fillRect(self.rect(), QColor("#08080c"))
+            p.restore()
+        else:
+            p.save()
+            self.canvas.paint_onto(p)
+            p.restore()
+        shown = max(effect.opacity() for effect in self.chrome_effects) * page
+        if shown > .01:
+            for edge, end, reach in ((0, 1, 150.), (h, -1, 210.)):
+                reach = min(reach, h * .3)
+                shade = QLinearGradient(0, edge, 0, edge + end * reach)
+                for place, level in ((0, .62), (.45, .34), (1, 0.)):
+                    shade.setColorAt(place, tint(QColor("#050508"), 255 * level * shown))
+                p.fillRect(QRectF(0, min(edge, edge + end * reach), w, reach), shade)
 
     def _paint_room(self, p, w, h):
         self._prepare_backdrop()
