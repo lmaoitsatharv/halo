@@ -16,7 +16,7 @@ from PySide6.QtCore import QPointF, QRectF, Qt, QTextBoundaryFinder
 from PySide6.QtGui import (QColor, QFont, QFontMetricsF, QImage, QLinearGradient, QPainter, QPainterPath, QPen,
                            QTransform)
 
-from .film import Stage, _pixels, alpha, breath, chance, deep, fold, luminance, settle, smear, smooth, soften, sway
+from .film import Stage, _pixels, alpha, breath, chance, deep, fold, luminance, settle, smear, smooth, sway
 from .room_light import mix
 
 
@@ -52,21 +52,28 @@ GLIDE = .44                    # the camera looks this far ahead of the voice
 READ = .32                     # the last word of a row is looked at for this long, if there is time
 HURRY = .42                    # with less than this between two rows, both of them stay in the picture
 RETURN = .34                  # and leaves for the next row this long before its first word
-PULL = .3                      # seconds to pull focus from one word to the next
+PULL = .34                     # a word is brought into focus this long before it is sung
+GRASP, RELEASE = 18., 6.5      # how briskly the focus takes in the next word, and how gently it lets go of the last
+SNATCH = 45.                   # and how briskly where a line begins with no time for that
+RETURNS = .07                  # seconds for the crisp letters to go in a whip, and to come back after it
 ROOM = .74                     # cells across the picture for each one sung in a second: quick lines are seen from afar
 LENS = 1.55                    # how far away the camera stands, in widths of the picture: less is a steeper perspective
-APERTURE = .06                # how soft things get with their distance from the word in focus
+APERTURE = .072               # how soft things get with their distance from the words in focus
+ASIDE = .036                   # and how far off a row counts as being for each row it is away, as a share of that distance
+SOFTEST = .125                 # but never softer than this, in cells
+SPREAD_OUT = (1., 3.4, 6.9, 13.9)      # how soft the lens's own copies of the picture are, in its pixels: each half as large
+CRISP = 2.                     # with this much softness, in device pixels, nothing is left of the crisp letters over it
 SIZES = tuple(round(480 * .76 ** k) for k in range(12))        # pixels to a cell that lettering is kept at
 CLOSE = .86                    # and how much of its true size is enough to draw a cell from
-SOFT = (0., .011, .018, .029, .045, .07, .11)      # how soft, in cells
-RUN, STREAK = 7, .34       # one more kind of soft: smeared by the fall of a flap, this far
+STREAK = .34                   # a cell running through its letters is smeared by the fall of its flaps, this far
 SINGLE = 230                   # cells at least this many pixels wide are drawn in true perspective
 PASSING = 17.                  # seconds for the lamp to go along an empty board and back
-LIGHT = 72                     # the lamp's light is worked out at this many places across the picture
+LIGHT = 48                     # the lamp's light is worked out at this many places across the picture
 THREE = 88                     # empty cells smaller than this are drawn three at a time
 SMALL = 56                     # and a flap narrower than this is drawn in fewer strokes
 FRESH = 260_000                # pixels of new cells to draw in one frame, while older ones can stand in
-COARSE = 440_000               # pixels of the small picture that holds what is soft or empty
+COARSE = 240_000               # pixels of the small picture that goes through the lens
+GRID = 48                      # and the lens is worked out at this many places across it
 
 
 # --- the words as flaps ------------------------------------------------------------------
@@ -299,7 +306,7 @@ class Board:
         self.width = self.left + columns + (0 if single else REMARKS)
         self.drum = tuple("ABCDEFGHIJKLMNOPQRSTUVWXYZ")
         self.doubles, self.wholes = (), ()
-        self.pages, self.shots, self._cells, self._runs = [], [], {}, {}
+        self.pages, self.shots, self._cells, self._runs, self._resting = [], [], {}, {}, {}
         self._set()
         self.starts = [page.start for page in self.pages]
         self.cuts = [shot.start for shot in self.shots]
@@ -604,6 +611,43 @@ class Board:
                    and position < page.start + page.wave * self._passing(cell.x + cell.wide, row) + .04]
         return waiting + entered
 
+    def faces(self, position, row, reduced=False, together=False):
+        """[(cell, row, face, flutter)] for a row as it is now; with `together` every three empty cells in a row are one.
+        A row in which nothing moves is worked out once and stays as it is until something does."""
+        key = row, reduced, together
+        since, until, result = self._resting.get(key, (0., -math.inf, None))
+        if since <= position < until:
+            return result
+        result = [(cell, row, *at_rest(cell, position, reduced)) for cell in self.shown(position, row, reduced)]
+        number = self.page(position)
+        page = self.pages[number]
+        if not reduced and position > page.start + page.wave * 1.05 and all(each[3] is None for each in result):
+            coming = [flutter.times[0] for cell, *_ in result for flutter in cell.flutters if flutter.times[0] > position]
+            until = min(coming + [self.starts[number + 1] if number + 1 < len(self.pages) else math.inf])
+        else:
+            until = -math.inf
+        if together:
+            result = self._together(result)
+        self._resting[key] = position, until, result
+        return result
+
+    def _together(self, found):
+        """The same cells, with every three empty ones side by side as one."""
+        result, k = [], 0
+        while k < len(found):
+            cell, row, *_ = found[k]
+            run = found[k:k + 3]
+            # Always the same three: a letter that starts to move must not change the look of its neighbours.
+            if len(run) == 3 and not cell.x % 3 and all(
+                    other.wide == 1. and other.x == cell.x + i and line == row and not face[0].text and flutter is None
+                    for i, (other, line, face, flutter) in enumerate(run)):
+                result.append((self.run(cell.x, row), row, EMPTY, None))
+                k += 3
+            else:
+                result.append(found[k])
+                k += 1
+        return result
+
     def shot(self, position):
         return self.shots[max(0, bisect_right(self.cuts, position) - 1)]
 
@@ -753,14 +797,14 @@ def _printed(colour):
 
 
 class Works:
-    """Makes the pictures of cells: flaps, letters and the frame round them, sharp or out of focus."""
+    """Makes the pictures of cells: flaps, letters and the frame round them."""
 
     def __init__(self, store):
         self.store = store
         self.inks = (PAPER,) * 3
         self.rim = self.spill = PAPER
         self.bare = False
-        self.paper = QImage()
+        self.papers = {}
         self.allowance = 0         # pixels that may still be drawn anew in this frame, before older pieces have to do
 
     def dye(self, main, other):
@@ -787,41 +831,40 @@ class Works:
             return image
         return self.store.get(("glint", size), make)
 
-    def sheet(self, wide, tall):
-        """The small picture every frame starts on, kept so that its memory is."""
-        if (self.paper.width(), self.paper.height()) != (wide, tall):
-            self.paper = QImage(wide, tall, QImage.Format.Format_ARGB32_Premultiplied)
-        return self.paper
+    def sheet(self, wide, tall, use=0):
+        """A picture every frame needs again, kept so that its memory is: the one it starts on, or a copy of the lens."""
+        paper = self.papers.get(use)
+        if paper is None or (paper.width(), paper.height()) != (wide, tall):
+            paper = self.papers[use] = QImage(wide, tall, QImage.Format.Format_ARGB32_Premultiplied)
+        return paper
 
-    def cell(self, face, look, size, soft, passing=False):
-        """One whole cell with this face, small and blurred if out of focus. A letter passing by can be left out."""
-        size, look, soft = _enough(size, look, soft, face[0].wide, not face[0].text)
-        key = "cell", face, look, size, soft
+    def cell(self, face, look, size, run=False, passing=False):
+        """One whole cell with this face, streaked if it runs through its letters. A letter passing by can be left out."""
+        size, look = _enough(size, look, run, face[0].wide, not face[0].text)
+        key = "cell", face, look, size, run
         if self.allowance <= 0 and key not in self.store:
-            near = next((other for level in (soft, soft - 1, soft + 1, 0) for made in SIZES for kind in range(LOOKS)
-                         if (other := ("cell", face, kind, made, level)) in self.store), None)
+            near = next((other for streaked in (run, False) for made in SIZES for kind in range(LOOKS)
+                         if (other := ("cell", face, kind, made, streaked)) in self.store), None)
             if near:
                 key = near
             elif passing and face[0].text:
-                return self.cell((NOTHING._replace(wide=face[0].wide), WHITE), look, size, soft)
-        return self.store.get(key, lambda: self._cell(face, look, size, soft))
+                return self.cell((NOTHING._replace(wide=face[0].wide), WHITE), look, size, run)
+        return self.store.get(key, lambda: self._cell(face, look, size, run))
 
     def has(self, face, look, size):
-        size, look, _ = _enough(size, look, 0, face[0].wide, not face[0].text)
-        return ("cell", face, look, size, 0) in self.store
+        size, look = _enough(size, look, False, face[0].wide, not face[0].text)
+        return ("cell", face, look, size, False) in self.store
 
-    def _cell(self, face, look, size, soft):
-        if soft == RUN:
-            return _streaked(self._cell(face, look, size, 0), size)
-        if soft:
-            return soften(self._cell(face, look, size, 0), SOFT[soft] * size)
+    def _cell(self, face, look, size, run=False):
+        if run:
+            return _streaked(self._cell(face, look, size), size)
         (text, wide, whole), ink = face
         if whole and not text:      # a run of empty cells
             image, one = self._sheet(wide, size), Flap("")
             p = QPainter(image)
             for k in range(round(wide)):
                 p.drawImage(QRectF(k * size, 0, size, image.height()),
-                            self._cell((one, ink), (look + k) % LOOKS, size, 0))
+                            self._cell((one, ink), (look + k) % LOOKS, size))
             p.end()
             return image
         self.allowance -= round(size * size * wide * PITCH)
@@ -985,6 +1028,10 @@ class DeparturesStage(Stage):
         self.works = Works(self.store)
         self.board = None
         self.turned = [0., 0., 0., 0.]          # yaw and pitch in degrees, and how fast each changes
+        self.focus = [0.] * 6                   # what is in focus: from and to which cell and row, how shallow, how well lit
+        self.pulling = [0.] * 6                 # and how fast each of these changes
+        self.crispness = 1.                     # how much of the crisp letters is seen: none in a whip
+        self.swell = 0.                         # how much the lamp gives with the beat: a lamp has no hard edges in time
 
     def begin(self):
         self.board = None
@@ -1035,21 +1082,26 @@ class DeparturesStage(Stage):
 
     @staticmethod
     def _sharp(shot, position):
-        """In focus: (left, right, row, how far out it still or already is) for the last word, this, the next."""
+        """What is to be in focus, as one box: (left, right, first row, last row) round this word and the next one."""
         calls = shot.calls
         if not calls:
-            return [(*shot.span, sum(shot.rows) / 2, 0.)]
+            return (*shot.span, *shot.rows)
         at = max(0, bisect_right([call.begin for call in calls], position) - 1)
-        now = calls[at]
-        result = [(now.left, now.right, now.row, 0.)]
-        if at:
-            past = calls[at - 1]
-            result.append((past.left, past.right, past.row, smooth((position - now.begin) / PULL)))
-        if at + 1 < len(calls):
-            coming = calls[at + 1]
-            out = 1 - smooth((position - coming.begin + PULL) / PULL * 1.25)
-            result.append((coming.left, coming.right, coming.row, out))
-        return result
+        seen = [calls[at]] + [call for call in calls[at + 1:at + 5] if call.begin - position < PULL]
+        return (min(call.left for call in seen), max(call.right for call in seen),
+                min(call.row for call in seen), max(call.row for call in seen))
+
+    def _pull(self, f, goal, grasp):
+        """Pull the focus on. There is one zone of it, as in any lens: it opens to take in the next word, then closes
+        behind the last one, so nothing between two words that are in focus can be out of it."""
+        for k, wanted in enumerate(goal):
+            here = self.focus[k]
+            if f.cut:
+                self.focus[k], self.pulling[k] = wanted, 0.
+                continue
+            opens = wanted < here if k in (0, 2) else wanted > here
+            self.focus[k], self.pulling[k] = settle(here, self.pulling[k], wanted, f.elapsed,
+                                                    grasp if opens and k != 4 else RELEASE)
 
     def _aim(self, f, shot):
         """(x, y, pixels to a cell, yaw, pitch, what is in focus, how shallow) the camera wants now."""
@@ -1094,12 +1146,12 @@ class DeparturesStage(Stage):
             size = min(f.w * 1.1 / board.width, f.h * .98 / (board.rows * PITCH))
             x, row = board.width * (.46 + .08 * gone * side), board.rows * .5 - 1.9
             yaw, pitch, depth = 24 - 40 * gone, -27., .5
-            focus = [(board.width * .34, board.width * .66, 3., 0.)]
+            focus = board.width * .34, board.width * .66, 3., 3.
         if shot.tight and size > f.w * .9 / (wide + 1.6):
             size, x, depth = f.w * .9 / (wide + 1.6), _between(middle, x, .18), depth * .6
         if f.reduced:
             x, row, yaw, pitch, depth = middle, centre, yaw * .4, 0., .3
-            focus = [(*shot.span, centre, 0.)]
+            focus = *shot.span, *shot.rows
         y = (row + .5) * PITCH
         if shot.calls and not f.reduced:
             # Not much of the dark under the board, unless what is sung would sink too low for it.
@@ -1110,11 +1162,8 @@ class DeparturesStage(Stage):
     def _film(self, f, shot):
         """Move the camera on: (pixels to a cell, how far the picture smears)."""
         x, y, size, yaw, pitch, focus, depth = self._aim(f, shot)
-        pulled = smooth((f.position - shot.start) / PULL)
-        if pulled < 1. and not f.reduced and shot.number:
-            before = self._aim(f, self.board.shots[shot.number - 1])[5]
-            focus = ([(*box[:3], max(box[3], 1 - pulled)) for box in focus]
-                     + [(*box[:3], max(box[3], pulled)) for box in before])
+        hurried = shot.calls and shot.calls[0].begin - shot.start < .2 and f.position < shot.calls[0].begin + .3
+        self._pull(f, (*focus, depth, 1. if shot.calls else 0.), SNATCH if hurried else GRASP)
         swung = self._row_at(shot.calls, f.position)[2] if shot.calls else -math.inf
         camera, turned = self.camera, self.turned
         if f.cut or not camera.placed:
@@ -1132,15 +1181,17 @@ class DeparturesStage(Stage):
         size = math.exp(camera.zoom)
         if not f.reduced:
             size *= breath(f.seconds)
-        # Only a whip to another row or line smears: following the words stays sharp.
-        whipped = min(f.position - shot.start, f.position - swung) < .5 or not shot.calls
-        travel = (0., 0.)
-        if whipped and not f.reduced and not f.cut:
-            travel = smear(-camera.vx * size, -camera.vy * size, f.w)
+        # Only a whip to another row or line smears, and less and less as it ends: following the words stays sharp.
+        since = min(f.position - shot.start, f.position - swung) if shot.calls else 0.
+        whipped, travel = 1 - smooth((since - .35) / .3), (0., 0.)
+        if whipped > 0 and not f.reduced and not f.cut:
+            travel = tuple(way * whipped for way in smear(-camera.vx * size, -camera.vy * size, f.w))
+            if math.hypot(*travel) < 1.5:
+                travel = 0., 0.
         if f.position - swung < .5:             # within a line the words are read on: a shorter exposure
             travel = tuple(way * .6 for way in travel)
         self.lean(f, shot.number, shot.kind in ("rest", "title"), -camera.vx * size / max(1., f.w))
-        return size, travel, focus, depth
+        return size, travel
 
     def _view(self, f, size):
         """From cells to the window: the board stands at an angle, far from a long lens."""
@@ -1156,6 +1207,8 @@ class DeparturesStage(Stage):
 
     def shoot(self, p, f):
         f.dpr = p.device().devicePixelRatio()       # a canvas is sometimes painted into a picture of another scale
+        self.swell += (f.energy - self.swell) * (1. if f.cut else 1 - math.exp(-f.elapsed / .06))
+        f.energy = self.swell
         board = self._board(f)
         self.store.budget = min(9_000_000, max(2_500_000, round(f.w * f.h * f.dpr ** 2 * 7)))
         self.works.dye(*self.dye.take((f.main, f.other)))
@@ -1165,14 +1218,21 @@ class DeparturesStage(Stage):
             self._strip(p, f)
             return
         shot = board.shot(f.position)
-        size, travel, focus, depth = self._film(f, shot)
+        size, travel = self._film(f, shot)
         view = self._view(f, size)
-        scene = _Scene(self, f, view, size, shot, focus, depth)
+        scene = _Scene(self, f, view, size, shot, self.focus)
         length = math.hypot(*travel)
+        seen = 1 - smooth(length / 9)          # a smear that has only begun does not take the letters away
+        if not f.cut:
+            step = f.elapsed / RETURNS
+            seen = max(self.crispness - step, min(self.crispness + step, seen))
+        self.crispness = seen
         if length:
             self._whip(p, f, travel, scene)
         else:
-            scene.shoot(p)
+            scene.shoot(p, seen)
+        if length and seen > .02:
+            scene.overlay(p, scene.crisp(seen), True)
         for row, printed in board.pages[board.page(f.position)].rows.items():
             if printed.line >= 0:
                 left, right = printed.span
@@ -1187,13 +1247,13 @@ class DeparturesStage(Stage):
         length = math.hypot(*travel)
         share = f.dpr * (.34 if length > 40 else .5)
         pad = math.ceil(length * .6) + 2
-        layer = QImage(max(1, round((f.w + pad * 2) * share)), max(1, round((f.h + pad * 2) * share)),
+        layer = QImage(_even((f.w + pad * 2) * share), _even((f.h + pad * 2) * share),
                        QImage.Format.Format_ARGB32_Premultiplied)
         layer.fill(QColor("#050507"))
         ink = QPainter(layer)
         ink.scale(share, share)
         ink.translate(pad, pad)
-        scene.paint(ink, share, pad)
+        scene.paint(ink, layer, share, pad)
         ink.end()
         moved = [fold(layer, *(-way * share * .6 for way in travel)) for _ in range(2)]
         p.save()
@@ -1224,7 +1284,7 @@ class DeparturesStage(Stage):
         self.works.allowance = 1
         for face, look, at in wanted:
             if not self.works.has(face, look, at):
-                self.works.cell(face, look, at, 0)
+                self.works.cell(face, look, at)
                 return
 
     def _strip(self, p, f):
@@ -1244,9 +1304,9 @@ class DeparturesStage(Stage):
         over = 1. if f.reduced else 1 - smooth((position - page.clear - page.sweep - .5) / .4)
         if f.reduced and position > page.clear:
             return
-        scene = _Scene(self, f, view, size, board.shot(position), [(0., board.width, 0., 0.)], 0.)
+        scene = _Scene(self, f, view, size, board.shot(position), (0., board.width, 0., 0., 0., 1.))
         whole, pieces, veils = view * p.worldTransform(), [], []
-        for piece in scene.pieces(whole, f.dpr, 0.):
+        for piece in scene.pieces(p.worldTransform(), f.dpr):
             middle = piece.cell.x + piece.cell.wide / 2
             inside, was = (line is not None and line.span[0] < middle < line.span[1] for line in (row, before))
             come = 1. if f.reduced else smooth((position - page.start) / .14)
@@ -1263,22 +1323,46 @@ class DeparturesStage(Stage):
 
 
 def _coarse(f, finer=1.):
-    """Pixels to a canvas pixel in the small picture that holds what is soft or empty."""
-    return min(1., max(.42, math.sqrt(finer * COARSE / max(1., f.w * f.h * f.dpr ** 2)))) * f.dpr
+    """Pixels to a canvas pixel in the small picture that goes through the lens."""
+    return min(1., max(.3, math.sqrt(finer * COARSE / max(1., f.w * f.h * f.dpr ** 2)))) * f.dpr
 
 
 @lru_cache(maxsize=2048)
-def _enough(size, look, soft, wide, empty):
-    """(size, look, softness) to make a cell with: as little as will do, so that most are made only once."""
-    if soft == RUN:
-        return min(70, max(24, round(1500 / wide))), 0, RUN
-    if soft and SOFT[soft] * size < 1.:
-        soft = 0
-    if soft:
-        size = min(value for value in SIZES if value * SOFT[soft] >= 1.3 or value == SIZES[0])
-    if not empty and (soft or size < 90):
-        look = 0
-    return min(size, max(24, round(1500 / wide))), look, soft
+def _enough(size, look, run, wide, empty):
+    """(size, look) to make a cell with: as little as will do, so that most are made only once."""
+    if run:
+        return min(70, max(24, round(1500 / wide))), 0
+    return min(size, max(24, round(1500 / wide))), look if empty or size >= 90 else 0
+
+
+def _even(length):
+    """At least this many pixels, and a number that can be halved for every copy of the lens."""
+    whole = 2 ** len(SPREAD_OUT)
+    return max(1, math.ceil(length / whole)) * whole
+
+
+def _on(place, base):
+    """The place of a cell, or of many at once, on a painter that has a place of its own already."""
+    a, b, c, d, x, y = place
+    m11, m12, m21, m22, dx, dy = base.m11(), base.m12(), base.m21(), base.m22(), base.dx(), base.dy()
+    return (a * m11 + b * m21, a * m12 + b * m22, c * m11 + d * m21, c * m12 + d * m22,
+            x * m11 + y * m21 + dx, x * m12 + y * m22 + dy)
+
+
+def _lay(under, image, mode):
+    """One picture over the whole of another."""
+    p = QPainter(under)
+    p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+    p.setCompositionMode(mode)
+    p.drawImage(QRectF(0, 0, under.width(), under.height()), image)
+    p.end()
+
+
+def _mask(shown):
+    """0 to 1 at every place, as a picture that is that much there."""
+    levels = np.repeat((shown * 255 + .5).astype(np.uint8)[..., None], 4, 2)
+    return QImage(levels.tobytes(), shown.shape[1], shown.shape[0], shown.shape[1] * 4,
+                  QImage.Format.Format_ARGB32_Premultiplied).copy()
 
 
 def _kept(wanted):
@@ -1294,10 +1378,10 @@ class _Piece(NamedTuple):
     place: tuple               # an affine transform to the window, close enough for a small cell
     corner: tuple              # its own corner, for the true perspective of a large one
     size: float                # pixels to a cell
-    kept: int                  # the size of lettering to draw it from
-    soft: int
+    soft: float                # and how far out of focus it is, in canvas pixels
     level: float
     light: float               # how much of the lamp's light falls on it
+    kept: int = 0              # the size of lettering to draw it from
 
     def quick(self, position):
         """Whether it is still running through its letters, rather than landing on the one it was sent to."""
@@ -1319,82 +1403,117 @@ def _places(whole, x, y, wide):
 class _Scene:
     """One frame of the board."""
 
-    def __init__(self, stage, f, view, size, shot, focus, depth):
+    def __init__(self, stage, f, view, size, shot, focus):
         self.f, self.view, self.size, self.shot, self.camera = f, view, size, shot, stage.camera
         self.board, self.works = stage.board, stage.works
-        self.focus, self.depth = focus, depth
-        self.far = LENS * max(f.w, f.h * .9)
-        self.slant = (view.m13() * self.far / max(1e-6, size), view.m23() * self.far / max(1e-6, size))
+        self.focus = tuple(focus)
         self.window, self.moving = QRectF(), 0
+        self.all, self.places, self.sizes, self.soft = [], (), (), np.zeros(0)
         before = self.board.shots[max(0, shot.number - 1)]
-        self.lit = before.rows, shot.rows, 1. if f.reduced else smooth((f.position - shot.start) / .4)
+        self.lit = before, shot, 1. if f.reduced else smooth((f.position - shot.start) / .4)
         since = 9. if f.reduced else f.position - shot.start
         self.rested = 0.           # how much of the light is that of a break
         if shot.kind == "rest":
             self.rested = smooth(since / 1.1)
         elif before.kind == "rest":
             self.rested = 1 - smooth(since / .5)
-        # Just before the singing returns the board wakes, and the hall with it.
-        self.waking = smooth((f.position - shot.end + 1.2) / .9) if shot.kind == "rest" and not f.reduced else 0.
+        # Just before the singing returns the board wakes, and the hall with it; it stays awake.
+        self.waking = 0.
+        if self.rested and not f.reduced:
+            self.waking = smooth((f.position - (shot if shot.kind == "rest" else before).end + 1.2) / .9)
         self.glow = self.rested * (1 - self.waking) if shot.kind == "rest" else 0.
         began = f.position - (shot if shot.kind == "rest" else before).start if self.rested and not f.reduced else 0.
         self.lamp_at = self.board.width * (.5 - .25 * math.cos(math.tau * began / PASSING))
 
-    def paint(self, p, share, margin):
-        """Everything in one go: for a picture that will be smeared."""
+    def paint(self, p, layer, share, margin):
+        """The board as the lens has it, on a small picture of `share` pixels to each of the canvas's own."""
         base = p.worldTransform()
-        whole, grain = self.view * base, share / max(1e-6, math.hypot(base.m11(), base.m12()))
-        p.save()
+        whole, pieces = self.view * base, self.pieces(base, share, margin)
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
-        pieces = self.pieces(whole, grain, margin)
         self._hall(p, whole)
         self._draw(p, whole, pieces)
+        self._glints(p, pieces)
+        self._defocus(p, layer, base, margin)
         self._shine(p, base, margin)
-        p.restore()
 
-    def shoot(self, p):
-        """What is out of focus or empty first, small, and enlarged in one piece; then what must be sharp over it."""
+    def shoot(self, p, seen=1.):
+        """The whole board, small, through the lens, and enlarged in one piece; then what is in focus over it."""
         f = self.f
         share = _coarse(f, 1.3 if self.shot.kind == "rest" else 1.)
-        base = QTransform.fromScale(share, share)
-        pieces = self.pieces(self.view, f.dpr, 0.)
-        sharp = [piece for piece in pieces if self._needs_detail(piece)]
-        kept = {id(piece) for piece in sharp} if share < f.dpr else set()
-        rest = [piece._replace(place=tuple(value * share for value in piece.place), size=piece.size * share,
-                               kept=_kept(piece.size * share)) for piece in pieces if id(piece) not in kept]
-        layer = self.works.sheet(max(1, math.ceil(f.w * share)), max(1, math.ceil(f.h * share)))
+        layer = self.works.sheet(_even(f.w * share), _even(f.h * share))
         layer.fill(QColor("#050507"))
         ink = QPainter(layer)
-        ink.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
-        self._hall(ink, self.view * base)
-        self._draw(ink, self.view * base, rest)
-        self._shine(ink, base, 0.)
-        self._glints(ink, rest)
+        ink.scale(share, share)
+        base = ink.worldTransform()
+        self.paint(ink, layer, share, 0.)
+        chosen = self.crisp(seen)
+        self._clear(ink, self.view * base, [(self.all[k], veil, self.all[k].level * self.all[k].light, self.sizes[k])
+                                            for k, veil in chosen])
         ink.end()
         p.save()
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, False)
         p.drawImage(QRectF(0, 0, layer.width() / share, layer.height() / share), layer)
-        if kept:
-            self._draw(p, self.view * p.worldTransform(),
-                       [piece._replace(level=piece.level * self._reading_light(piece)) for piece in sharp])
+        p.restore()
+        self.overlay(p, chosen)
+
+    def crisp(self, strength):
+        """What is in focus, to be drawn once more in full detail: [(place among all, how much of it shows)]. It fades
+        as it leaves the focus."""
+        f, result = self.f, []
+        for k in np.flatnonzero(self.soft * f.dpr < CRISP).tolist():
+            piece = self.all[k]
+            if piece.flutter is not None and piece.quick(f.position):
+                continue
+            veil = strength * (1 - smooth(piece.soft * f.dpr / CRISP))
+            if not piece.face[0].text and piece.flutter is None:
+                # There is little to see on an empty flap: only those among the words. In a break they are all alike.
+                row = piece.corner[1] / PITCH
+                veil *= (1 - smooth(1.6 * max(self.focus[2] - row, row - self.focus[3]))) * (1 - self.rested)
+            if veil > .03:
+                result.append((k, veil))
+        return result
+
+    def _clear(self, p, whole, cells):
+        """Take away what the crisp cells will cover, or their own light would come on top of it. Best done in the small
+        picture, where it costs next to nothing. cells: (piece, how much of it shows, how lit, pixels to a cell)."""
+        p.setRenderHint(QPainter.RenderHint.Antialiasing, False)
+        for piece, veil, lit, size in cells:
+            if piece.flutter is not None:
+                if size >= SMALL:
+                    continue            # a large one in motion darkens its place itself
+                lit *= self._settled(piece)[1]
+            self._stand(p, whole, piece)
+            p.setOpacity(1 - (1 - veil) / max(1e-6, 1 - veil * lit))
+            p.fillRect(QRectF(0, 0, piece.cell.wide, PITCH), QColor("#050507"))
+
+    def _settled(self, piece):
+        """(how far a small cell in motion has settled, how bright that makes it)"""
+        settled = 0. if piece.quick(self.f.position) else smooth(falling(piece.flutter, self.f.position)[2] / math.pi)
+        return settled, .66 + .34 * settled
+
+    def overlay(self, p, chosen, clear=False):
+        """The cells in focus, in full detail; clear: nothing has made room for them yet."""
+        if not chosen:
+            return
+        base, pieces, veils = p.worldTransform(), [], []
+        for k, veil in chosen:
+            piece, size = self.all[k], float(self.sizes[k])
+            pieces.append(piece._replace(level=piece.level * piece.light, size=size, kept=_kept(size * self.f.dpr),
+                                         place=_on(self.places[k].tolist(), base)))
+            veils.append(veil)
+        p.save()
+        if clear:
+            self._clear(p, self.view * base, [(piece, veil, piece.level, piece.size) for piece, veil in zip(pieces, veils)])
+        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        self._draw(p, self.view * base, pieces, veils)
         p.restore()
 
-    def _reading_light(self, piece):
-        """The lamp's light on a cell drawn by itself; what is being sung is never left in the dark."""
-        first, last = self.shot.rows
-        sung = self.shot.calls and piece.face[0].text and first * PITCH <= piece.corner[1] <= last * PITCH
-        return max(.88, piece.light) if sung else piece.light
-
-    def _needs_detail(self, piece):
-        if piece.flutter is not None and piece.quick(self.f.position):
-            return False
-        lettered = piece.face[0].text or piece.flutter is not None and piece.flutter.faces[-1][0].text
-        return piece.soft <= 1 if lettered else not piece.soft and piece.size > 96
-
-    def pieces(self, whole, grain, margin):
-        """The cells in the picture, each with its place, softness and light."""
+    def pieces(self, base, grain, margin=0.):
+        """The cells in the picture, each with its softness, its light and its place on a painter that has this place on
+        the canvas already, and `grain` pixels to each of the canvas's own."""
         f, board = self.f, self.board
+        self.all, self.soft = [], np.zeros(0)
         back, fine = self.view.inverted()
         if not fine:
             return []
@@ -1403,60 +1522,87 @@ class _Scene:
         left, right = self.window.left(), self.window.right()
         top = max(0, math.floor(self.window.top() / PITCH))
         foot = min(board.rows - 1, math.floor(self.window.bottom() / PITCH))
-        found = [(cell, row, *at_rest(cell, f.position, f.reduced)) for row in range(top, foot + 1)
-                 for cell in board.shown(f.position, row, f.reduced) if cell.x + cell.wide > left and cell.x < right]
+        together = self.size < THREE and not f.floating
+        found = [each for row in range(top, foot + 1) for each in board.faces(f.position, row, f.reduced, together)
+                 if each[0].x + each[0].wide > left and each[0].x < right]
         if not found:
             return []
         self.moving = sum(each[3] is not None for each in found)
-        if self.size < THREE and not f.floating:
-            found = self._together(found)
         x = np.array([each[0].x for each in found])
         wide = np.array([each[0].wide for each in found])
         y = np.array([each[1] for each in found]) * PITCH
-        places, sizes = _places(whole, x, y, wide)
-        soft = self._softness(x, y / PITCH, wide)
-        kept = np.searchsorted(-np.array(SIZES), -sizes * grain * CLOSE, side="right") - 1
+        self.places, self.sizes = _places(self.view, x, y, wide)
         text = board.pages[board.page(f.position)].rows
-        light = [self._strength(row, row in text) for row in range(board.rows)]
-        lamp = self._lamp(x + wide / 2, y + PITCH / 2)
-        a, b, c, d, left, top = places.T
-        lamp *= _lens((left + a * wide / 2 + c * PITCH / 2) / f.w, (top + b * wide / 2 + d * PITCH / 2) / f.h)
-        return [_Piece(cell, face, flutter, place, (cell.x, row * PITCH), size, SIZES[max(0, at)], blurred,
-                       light[row] * cell.shade, bright)
-                for (cell, row, face, flutter), place, size, at, blurred, bright
-                in zip(found, places.tolist(), sizes.tolist(), kept.tolist(), soft.tolist(), lamp.tolist())]
+        lit = [self._strength(row, row in text) for row in range(board.rows)]
+        middle, down = x + wide / 2, y + (TOP + FOOT) / 2
+        a, b, c, d, left, top = self.places.T
+        light = self._light(middle, down, left + a * wide / 2 + c * PITCH / 2, top + b * wide / 2 + d * PITCH / 2)
+        self.soft, sizes = self._softness(middle, down), self.sizes * grain
+        kept = np.searchsorted(-np.array(SIZES), -sizes * CLOSE, side="right") - 1
+        self.all = [_Piece(cell, face, flutter, place, (cell.x, row * PITCH), size, soft, lit[row] * cell.shade, bright,
+                           SIZES[max(0, at)])
+                    for (cell, row, face, flutter), place, size, soft, bright, at
+                    in zip(found, np.stack(_on(self.places.T, base), 1).tolist(), sizes.tolist(), self.soft.tolist(),
+                           light.tolist(), kept.tolist())]
+        return self.all
 
-    def _together(self, found):
-        """The same cells, with every three empty ones side by side as one."""
-        result, k = [], 0
-        while k < len(found):
-            cell, row, *_ = found[k]
-            run = found[k:k + 3]
-            if len(run) == 3 and all(other.wide == 1. and other.x == cell.x + i and line == row and not face[0].text
-                                     and flutter is None for i, (other, line, face, flutter) in enumerate(run)):
-                result.append((self.board.run(cell.x, row), row, EMPTY, None))
-                k += 3
+    def _softness(self, x, y):
+        """How far out of focus places on the board are, in canvas pixels. A lens has one depth in focus, from the
+        nearest of the words to the farthest: it grows softer steadily to both sides of that, without a step."""
+        left, right, first, last, shallow, _ = self.focus
+        top, foot = first * PITCH, (last + 1) * PITCH
+        far, down = self.view.m13(), self.view.m23()
+        corners = [across * far + deep_ * down for across in (left, right) for deep_ in (top, foot)]
+        depth = x * far + y * down
+        away = np.maximum(0., min(corners) - depth) + np.maximum(0., depth - max(corners))
+        rows = (np.maximum(0., top - y) + np.maximum(0., y - foot)) / PITCH
+        most = max(1e-3, SOFTEST * self.size)
+        return most * (1 - np.exp(-APERTURE * self.f.w * shallow * (away + ASIDE * rows) / most))
+
+    def _defocus(self, p, layer, base, margin):
+        """Put what is painted so far out of focus, each place as much as it should be: ever softer copies of the whole
+        picture are laid over it, and each shows only as far as it is needed."""
+        f, scale = self.f, base.m11()
+        tall = max(2, round(GRID * f.h / max(1., f.w)))
+        x, y = self._board(*np.meshgrid(np.linspace(-margin, layer.width() / scale - margin, GRID),
+                                        np.linspace(-margin, layer.height() / scale - margin, tall)))[:2]
+        soft, copies, before = (self._softness(x, y) * scale) ** 2, [], 0.
+        for number, reach in enumerate(SPREAD_OUT, 1):
+            shown = np.clip((soft - before) / (reach * reach - before), 0, 1)
+            if shown.max() < .004:
+                break
+            before, larger = reach * reach, copies[-1][0] if copies else layer
+            copy = self.works.sheet(larger.width() // 2, larger.height() // 2, number)
+            _lay(copy, larger, QPainter.CompositionMode.CompositionMode_Source)
+            if number > 1:              # halving it once is soft enough by itself
+                for way in ((2, 0), (-2, 0), (0, 2), (0, -2)):
+                    fold(copy, *way)
+            copies.append((copy, shown))
+        # From the softest up: each goes into the one before while that is still small.
+        p.setTransform(QTransform())
+        p.setOpacity(1.)
+        while copies:
+            copy, shown = copies.pop()
+            if shown.min() < .996:
+                _lay(copy, _mask(shown), QPainter.CompositionMode.CompositionMode_DestinationIn)
+            if copies:
+                _lay(copies[-1][0], copy, QPainter.CompositionMode.CompositionMode_SourceOver)
             else:
-                result.append(found[k])
-                k += 1
-        return result
+                p.drawImage(QRectF(0, 0, layer.width(), layer.height()), copy)
 
-    def _softness(self, x, row, wide):
-        """Which of SOFT each cell is: how far it lies from the plane of the words in focus."""
-        blur, wide_open = np.full(len(x), np.inf), APERTURE * self.f.w * self.depth
-        for left, right, line, out in self.focus:
-            away = np.minimum(0., x + wide - left) + np.maximum(0., x - right)
-            down = row - line
-            depth = np.abs(away * self.slant[0] + down * PITCH * self.slant[1]) * self.size / self.far
-            blur = np.minimum(blur, wide_open * (depth + .022 * np.abs(down) + .05 * out) / self.size)
-        return np.abs(blur[:, None] - np.array(SOFT)[None]).argmin(1)
+    def _board(self, x, y):
+        """Where on the board these places of the canvas are, and how deep in the picture."""
+        back = self.view.inverted()[0]
+        depth = x * back.m13() + y * back.m23() + back.m33()
+        return ((x * back.m11() + y * back.m21() + back.m31()) / depth,
+                (x * back.m12() + y * back.m22() + back.m32()) / depth, depth)
 
     def _strength(self, row, printed):
         """How lit a row is: the one being sung stands in the light, finished ones just outside it, empty ones wait."""
         def lit(rows, kind):
             return .9 if kind == "rest" else 1. if rows[0] <= row <= rows[1] else .86 if printed else .7
         before, now, share = self.lit
-        return _between(lit(before, None), lit(now, self.shot.kind), share)
+        return _between(lit(before.rows, before.kind), lit(now.rows, now.kind), share)
 
     def _lamp(self, x, y):
         """How much of the lamp's light falls on a place on the board. There is one lamp, above and in front of it:
@@ -1471,20 +1617,28 @@ class _Scene:
         far = np.maximum(0., far - core) ** 2
         return least + (1 - least) * (away * away / (away * away + far)) ** 1.5
 
+    def _light(self, x, y, across, down):
+        """All the light on places of the board that are at these places of the canvas: the lamp's, less towards the
+        edges of the picture; but what is being sung is never left in the dark."""
+        left, right, first, last, _, sung = self.focus
+        aside = np.maximum(0., left - x) + np.maximum(0., x - right)
+        rows = np.maximum(0., first * PITCH - y) + np.maximum(0., y - (last + 1) * PITCH)
+        least = .86 * sung * np.exp(-(aside / 4.) ** 2 - (rows / 1.3) ** 2)
+        light = 1 - (1 - self._lamp(x, y) * _lens(across / self.f.w, down / self.f.h)) * (1 - least)
+        return light * (.94 + .06 * self.f.energy)
+
     def _shine(self, p, whole, margin):
         """Lay the lamp's light over what is painted: everything it does not reach goes dark."""
-        f, back = self.f, self.view.inverted()[0]
+        f = self.f
         tall = max(2, round(LIGHT * f.h / max(1., f.w)))
         x, y = np.meshgrid(np.linspace(-margin, f.w + margin, LIGHT), np.linspace(-margin, f.h + margin, tall))
-        depth = x * back.m13() + y * back.m23() + back.m33()
-        light = self._lamp((x * back.m11() + y * back.m21() + back.m31()) / depth,
-                           (x * back.m12() + y * back.m22() + back.m32()) / depth)
+        light = self._light(*self._board(x, y)[:2], x, y)
         # The song's second colour comes from the side, a little lamplight from above.
         u, v = x / f.w, y / f.h
         side = np.exp(-((u - 1.03) / .2) ** 2 - ((v - .5) / .46) ** 2) * .1
         above = np.exp(-((u - .42) / .42) ** 2 - ((v + .06) / .34) ** 2) * .035
         colour = self.works.spill
-        dark = 255 * (1 - light * _lens(u, v) * (.94 + .06 * f.energy))
+        dark = 255 * (1 - light)
         layers = [side * near + above * warm for near, warm in zip((colour.blue(), colour.green(), colour.red()),
                                                                    (196, 226, 255))]
         shade = QImage(LIGHT, tall, QImage.Format.Format_ARGB32_Premultiplied)
@@ -1531,20 +1685,32 @@ class _Scene:
             p.fillRect(box, colour)
         p.restore()
 
+    @staticmethod
+    def _stand(p, whole, piece):
+        """Put the painter where this cell is."""
+        if piece.size * piece.cell.wide >= SINGLE:
+            p.setTransform(QTransform.fromTranslate(*piece.corner) * whole)
+        else:
+            p.setTransform(QTransform(*piece.place))
+
     def _draw(self, p, whole, pieces, veils=None):
         """Cells at rest first, then the moving ones: a flap reaches over its neighbours."""
         p.setRenderHint(QPainter.RenderHint.Antialiasing, False)
+        bare = {} if veils is None and not self.glow else None       # pictures of the empty flaps, by kind
         veils = veils or [1.] * len(pieces)
         order = [pair for pair in zip(pieces, veils) if pair[0].flutter is None]
         for piece, veil in order + [pair for pair in zip(pieces, veils) if pair[0].flutter is not None]:
-            if piece.size * piece.cell.wide >= SINGLE:
-                p.setTransform(QTransform.fromTranslate(*piece.corner) * whole)
-            else:
-                p.setTransform(QTransform(*piece.place))
-            if piece.flutter is None:
+            self._stand(p, whole, piece)
+            if bare is not None and piece.flutter is None and not piece.face[0].text:
+                kind = piece.face[0].wide, piece.cell.look, piece.kept
+                if kind not in bare:
+                    bare[kind] = (QRectF(0, 0, kind[0] + .004, PITCH + .004), self.works.cell(piece.face, *kind[1:]))
+                p.setOpacity(piece.level)
+                p.drawImage(*bare[kind])
+            elif piece.flutter is None:
                 self._still(p, piece, veil)
             elif piece.size < SMALL and not self.f.floating:
-                self._blink(p, piece)
+                self._blink(p, piece, veil)
             else:
                 self._moving(p, piece, veil)
 
@@ -1556,19 +1722,19 @@ class _Scene:
             cooled = 1. if self.f.reduced else smooth((self.f.position - piece.cell.cool) / COOLING)
         if self.glow and not flap.text and not self.f.floating:
             if self.glow < 1.:
-                p.setOpacity(piece.level)
-                p.drawImage(box, works.cell(piece.face, look, piece.kept, piece.soft))
-            p.setOpacity(piece.level * self.glow)
-            p.drawImage(box, works.cell((flap, LIT), look, piece.kept, piece.soft))
+                p.setOpacity(piece.level * veil)
+                p.drawImage(box, works.cell(piece.face, look, piece.kept))
+            p.setOpacity(piece.level * veil * self.glow)
+            p.drawImage(box, works.cell((flap, LIT), look, piece.kept))
             return
         if cooled < 1.:
             p.setOpacity(piece.level * veil)
-            p.drawImage(box, works.cell(piece.face, look, piece.kept, piece.soft))
+            p.drawImage(box, works.cell(piece.face, look, piece.kept))
         if cooled > 0.:
-            p.setOpacity(piece.level * cooled)
-            p.drawImage(box, works.cell((flap, WHITE), look, piece.kept, piece.soft))
+            p.setOpacity(piece.level * veil * cooled)
+            p.drawImage(box, works.cell((flap, WHITE), look, piece.kept))
         if self.glow and not self.f.floating:       # the last line, waiting to be cleared, stands in the same light
-            p.setOpacity(piece.level * self.glow)
+            p.setOpacity(piece.level * veil * self.glow)
             for top, foot in ((TOP, HINGE - .01), (HINGE + .01, FOOT)):
                 p.fillRect(QRectF(SIDE, top, flap.wide - 2 * SIDE, foot - top), alpha(GLEAM, .17))
 
@@ -1576,16 +1742,15 @@ class _Scene:
         """The face as it is lit now: through a break empty flaps stand in the lamp's full light."""
         return (face[0], LIT) if self.glow > .5 and not face[0].text and not self.f.floating else face
 
-    def _blink(self, p, piece):
+    def _blink(self, p, piece, veil):
         """A small cell in motion: too quick and too far away for more than its halves and one flap."""
         old, new, angle = falling(piece.flutter, self.f.position)
-        settling = 0. if piece.quick(self.f.position) else smooth(angle / math.pi)
-        kept, soft = piece.kept, piece.soft if settling else RUN
-        behind = self.works.cell(self._empty(new), 0, kept, soft, not settling)
-        gone = RUN if passing(piece.flutter, self.f.position) else soft
-        front = self.works.cell(self._empty(old), 0, kept, gone, True)
+        settling, bright = self._settled(piece)
+        kept, run = piece.kept, not settling
+        behind = self.works.cell(self._empty(new), 0, kept, run, run)
+        front = self.works.cell(self._empty(old), 0, kept, run or passing(piece.flutter, self.f.position), True)
         wide, flat = piece.cell.wide, math.cos(angle)
-        p.setOpacity(piece.level * (.66 + .34 * settling))
+        p.setOpacity(piece.level * veil * bright)
         for image, top, bottom in ((behind, 0., HINGE), (front, HINGE, PITCH)):
             tall = image.height() / PITCH
             p.drawImage(QRectF(0, top, wide + .004, bottom - top + .004), image,
@@ -1602,11 +1767,10 @@ class _Scene:
     def _moving(self, p, piece, veil):
         f, works, cell = self.f, self.works, piece.cell
         old, new, angle = falling(piece.flutter, f.position)
-        kept, soft, look, quick = piece.kept, piece.soft, cell.look, piece.quick(f.position)
-        if quick:
-            soft, look = RUN, 0
-        behind = works.cell(self._empty(new), look, kept, soft, quick)
-        front = works.cell(self._empty(old), look, kept, RUN if passing(piece.flutter, f.position) else soft, True)
+        kept, quick = piece.kept, piece.quick(f.position)
+        look = 0 if quick else cell.look
+        behind = works.cell(self._empty(new), look, kept, quick, quick)
+        front = works.cell(self._empty(old), look, kept, quick or passing(piece.flutter, f.position), True)
         wide, half = cell.wide, HINGE - TOP
         def part(image, top, bottom, target, inset=0.):
             across, tall = image.width() / wide, image.height() / PITCH

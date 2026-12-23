@@ -1,12 +1,14 @@
 """Departures: the song on a split-flap board. What the flaps say when, the camera, the surfaces and awkward songs."""
 import math
 import os
+import random
 import unittest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+import numpy as np
 from PySide6.QtCore import QObject, QPointF, QRectF, Signal
-from PySide6.QtGui import QColor, QImage, QPainter
+from PySide6.QtGui import QColor, QImage, QPainter, QTransform
 from PySide6.QtWidgets import QApplication
 
 from halo import departures_lyrics as departures
@@ -201,7 +203,7 @@ class FilmTests(Stood):
             canvas, seen = self.canvas(Player(), w, h), []
             film, draw = DeparturesStage._view, departures._Scene.shoot
             DeparturesStage._view = lambda stage, f, size: seen.append(film(stage, f, size)) or seen[-1]
-            departures._Scene.shoot = lambda scene, p: scene.pieces(scene.view, 1., 0.)
+            departures._Scene.shoot = lambda scene, p, seen: scene.pieces(QTransform(), 1.)
             whip, DeparturesStage._whip = DeparturesStage._whip, staticmethod(lambda p, f, travel, scene: None)
             try:
                 for k in range(round(22 * 40)):
@@ -222,6 +224,86 @@ class FilmTests(Stood):
                         self.assertGreaterEqual(box.height(), 24)
             finally:
                 DeparturesStage._view, departures._Scene.shoot, DeparturesStage._whip = film, draw, staticmethod(whip)
+
+    def test_the_blur_is_even_and_moves_without_a_jump(self):
+        """No letter is softer than both its neighbours, none much softer than the next, and none changes at once."""
+        canvas, seen, inner = self.canvas(Player(), 1280, 720), {}, departures._Scene.pieces
+        def pieces(scene, *a):
+            result = inner(scene, *a)
+            seen.update({piece.corner: piece.soft for piece in result if piece.face[0].text and piece.flutter is None})
+            return result
+        departures._Scene.pieces = pieces
+        letters = 0
+        try:
+            for start, stop in ((3., 6.2), (8.4, 11.8), (17.2, 21.)):
+                before = {}
+                for k in range(round((stop - start) * 60)):
+                    seen.clear()
+                    self.frame(canvas, start + k / 60)
+                    for (x, y), soft in seen.items():
+                        beside = [seen[at] for at in ((x - 1, y), (x + 1, y)) if at in seen]
+                        letters += len(beside)
+                        self.assertLess(max((abs(soft - other) for other in beside), default=0.), 2.)
+                        if len(beside) == 2:
+                            self.assertLess(soft, max(beside) + .3)
+                        if k > 2 and (x, y) in before:
+                            self.assertLess(abs(soft - before[x, y]), 1.6, (start + k / 60, x, y))
+                    before = dict(seen)
+        finally:
+            departures._Scene.pieces = inner
+        self.assertGreater(letters, 5000)
+
+    def test_a_row_at_rest_is_remembered_only_as_long_as_it_rests(self):
+        made, fresh = board(), board()
+        rng = random.Random(5)
+        places = [rng.uniform(-1, 26) for _ in range(500)] + [k / 30 for k in range(-20, 700)]
+        for position in places:
+            for row in range(made.rows):
+                fresh._resting.clear()
+                for together in (False, True):
+                    self.assertEqual(made.faces(position, row, together=together),
+                                     fresh.faces(position, row, together=together), (position, row))
+
+    def test_smear_and_crisp_letters_come_and_go_over_several_frames(self):
+        canvas, smears, crispness = self.canvas(Player(), 1280, 720), [], []
+        whip = DeparturesStage.__dict__["_whip"]
+        DeparturesStage._whip = staticmethod(lambda p, f, travel, scene: smears.append(math.hypot(*travel)))
+        try:
+            for k in range(round(1.5 * 60), round(20 * 60)):
+                before = len(smears)
+                self.frame(canvas, k / 60)
+                if len(smears) == before:
+                    smears.append(0.)
+                crispness.append(self.stage(canvas).crispness)
+        finally:
+            DeparturesStage._whip = whip
+        self.assertGreater(max(smears), 30)
+        ends = [a for a, b in zip(smears, smears[1:]) if a and not b]
+        self.assertLess(max(ends), 14)
+        self.assertLess(max(abs(b - a) for a, b in zip(crispness, crispness[1:])), .3)
+
+    def test_the_word_being_sung_is_in_focus_and_what_was_sung_is_not(self):
+        canvas = self.canvas(Player(), 1280, 720)
+        sharp, soft = [], []
+        for k in range(round(8.6 * 60), round(12 * 60)):
+            at = k / 60
+            self.frame(canvas, at)
+            stage = self.stage(canvas)
+            shot = stage.board.shot(at)
+            call = next((call for call in reversed(shot.calls) if call.begin <= at), None)
+            if call is None:
+                continue
+            f = stage._frame(canvas, stage.seconds)
+            scene = departures._Scene(stage, f, stage._view(f, math.exp(stage.camera.zoom)), math.exp(stage.camera.zoom),
+                                      shot, stage.focus)
+            y = (call.row + .5) * PITCH
+            here = scene._softness(np.array([call.left + .5, call.right - .5]), np.array([y, y]))
+            away = scene._softness(np.array([call.left + .5]), np.array([y - 3 * PITCH]))
+            sharp.append(float(here.max()))
+            soft.append(float(away.min()))
+        self.assertGreater(len(sharp), 100)
+        self.assertLess(max(sharp), .6)
+        self.assertGreater(min(soft), 2.)
 
     def test_a_seek_lands_without_a_glide(self):
         here, there = self.canvas(Player()), self.canvas(Player())

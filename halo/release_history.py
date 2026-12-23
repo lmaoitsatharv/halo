@@ -5,6 +5,8 @@ in the same words as the release's opening line on GitHub.
 """
 
 RELEASES = (
+    ("0.10.1", "23 December 2026",
+     "Smoother focus in Departures and Marker: the blur is even now, and old lines drift out of focus instead of snapping."),
     ("0.10.0", "23 December 2026",
      "Four new lyric styles filmed like a movie edit: Marker, Departures, Opening titles and Cutout."),
     ("0.9.0", "22 December 2026",

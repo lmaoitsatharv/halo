@@ -1,4 +1,5 @@
 """Marker: the song in print under a highlighter. When words are marked, where they are, and what is kept."""
+import math
 import os
 import unittest
 from types import SimpleNamespace
@@ -12,7 +13,7 @@ from PySide6.QtWidgets import QApplication
 
 from halo import marker_lyrics
 from halo.film import luminance
-from halo.marker_lyrics import KINDS, Lens, fluorescent
+from halo.marker_lyrics import EM, KINDS, Lens, fluorescent
 from halo.models import LyricLine, Lyrics, LyricWord, Track
 from halo.widgets import LyricCanvas
 from qt_support import ensure_system_fonts
@@ -202,6 +203,7 @@ class PictureTests(MarkerCase):
             stage = self.stage(canvas)
             for shot in [shot for shot in stage.shots if not shot.wide and shot.row.verse >= 0]:
                 bits = shot.row.bits
+                stage.clock = None                 # as if the song had played up to here
                 image = self.show(canvas, bits[-1].finish - .03).convertToFormat(QImage.Format.Format_RGB32)
                 picture = self.picture(canvas)
                 if picture.shot.row is not shot.row:
@@ -220,6 +222,118 @@ class PictureTests(MarkerCase):
                     with self.subTest(size=size, text=shot.row.text, word=number):
                         self.assertGreaterEqual((paper + .05) / (ink + .05), 4.5)
         self.assertGreater(measured, 20)
+
+    def test_nothing_changes_at_once_on_the_way_to_the_next_row(self):
+        """The old row goes out of focus over several frames, and neither the light nor the smear is there in one."""
+        canvas = self.canvas(controller(), (960, 540))
+        self.show(canvas, 1.)
+        stage = self.stage(canvas)
+        turns = [shot.turn for shot in stage.shots] + [math.inf]          # a cut may change everything: keep clear of them
+        ways = [k for k, shot in enumerate(stage.shots) if shot.glide and k and shot.turn > 1. and not shot.wide
+                and shot.turn - turns[k - 1] > .5 and turns[k + 1] - shot.turn > .6]
+        self.assertGreater(len(ways), 4)
+        smears, inner = [], marker_lyrics._Picture.paint
+        def noted(picture, p):
+            smears.append((picture.k, math.hypot(*picture.smeared)))
+            inner(picture, p)
+        marker_lyrics._Picture.paint = noted
+        try:
+            for k in ways[:7]:
+                turn, seen = stage.shots[k].turn, []
+                smears.clear()
+                for i in range(-12, 32):
+                    image = self.show(canvas, turn + (i + .5) / 60).convertToFormat(QImage.Format.Format_RGB32)
+                    seen.append(float(np.frombuffer(image.constBits(), np.uint8)[1::4].mean()))
+                with self.subTest(turn=turn):
+                    self.assertLess(np.abs(np.diff(seen)).max(), .06 * max(seen))
+                    self.assertLess(max([length for number, length in smears if number == k][:4]), 12)
+        finally:
+            marker_lyrics._Picture.paint = inner
+
+    def test_small_type_goes_out_of_focus_too(self):
+        """In a small window the last of an old row was its sharp letters, until they went in one frame."""
+        canvas = self.canvas(controller(), (360, 240))
+        self.show(canvas, 1.)
+        stage = self.stage(canvas)
+        painted, inner, checked = [], marker_lyrics._Picture._row, 0
+        def noted(picture, p, row, opacity, k, leaving=False):
+            painted.append((row, leaving, p.device() is canvas_image[0]))
+            inner(picture, p, row, opacity, k, leaving)
+        for k, shot in enumerate(stage.shots):
+            before = stage.shots[k - 1] if k else None
+            if not shot.glide or shot.wide or before.wide or before.row.verse < 0:
+                continue
+            at = shot.turn + .8 * marker_lyrics.LET_GO
+            if stage.lens.shot(at) != k:
+                continue
+            stage.clock = None
+            c = canvas.controller
+            c.position, c.motion_time = at, 50. + at
+            image = QImage(360, 240, QImage.Format.Format_ARGB32_Premultiplied)
+            image.fill(0)
+            canvas_image = [image]
+            painted.clear()
+            marker_lyrics._Picture._row = noted
+            p = QPainter(image)
+            try:
+                canvas.paint_onto(p)
+            finally:
+                p.end()
+                marker_lyrics._Picture._row = inner
+            self.assertFalse([row for row, leaving, sharp in painted if leaving and sharp], shot.turn)
+            checked += 1
+        self.assertGreater(checked, 3)
+
+    def test_a_break_opens_without_a_step(self):
+        canvas = self.canvas(controller(), (960, 540))
+        self.show(canvas, 1.)
+        stage, scales = self.stage(canvas), []
+        for shot in [shot for shot in stage.shots if shot.wide and shot.glide]:
+            inner = marker_lyrics._Picture.paint
+            marker_lyrics._Picture.paint = lambda picture, p: scales.append(picture.scale)
+            try:
+                scales.clear()
+                for i in range(-6, 12):
+                    self.show(canvas, shot.turn + (i + .5) / 60)
+            finally:
+                marker_lyrics._Picture.paint = inner
+            self.assertLess(max(abs(b / a - 1) for a, b in zip(scales[1:], scales[2:])), .006)
+
+    def test_the_lens_loses_the_last_row_slowly_and_finds_the_next_one_in_time(self):
+        canvas = self.canvas(controller(), (960, 540))
+        self.show(canvas, 1.)
+        stage = self.stage(canvas)
+        softness, inner = [], marker_lyrics._Picture._defocused
+        def noted(picture, p, area, soft, *rest):
+            softness.append((area.top(), soft / EM))
+            inner(picture, p, area, soft, *rest)
+        checked = 0
+        for k, shot in enumerate(stage.shots):
+            before = stage.shots[k - 1] if k else None
+            if not shot.glide or shot.wide or before.wide or before.row.verse < 0 or shot.begin - shot.turn < .1:
+                continue
+            old, steps = stage.spread(before.row).top(), []
+            marker_lyrics._Picture._defocused = noted
+            try:
+                for i in range(31):
+                    at = shot.turn + i / 60 + 1e-4
+                    if stage.lens.shot(at) != k:
+                        break
+                    softness.clear()
+                    stage.clock = None
+                    self.show(canvas, at)
+                    steps.append(max((soft for top, soft in softness if abs(top - old) < 1e-6), default=None))
+                    if at >= shot.begin - .01:
+                        self.assertLess(max((soft for top, soft in softness if top > old + 1e-6), default=0.), .03)
+            finally:
+                marker_lyrics._Picture._defocused = inner
+            steps = [step for step in steps if step is not None]
+            with self.subTest(turn=shot.turn):
+                self.assertLess(steps[0], .002)
+                self.assertEqual(steps, sorted(steps))
+                self.assertLess(max(np.diff(steps), default=0.), .02)
+            checked += 1
+        self.assertGreater(checked, 3)
 
     def test_the_paper_is_lit_and_dies_away_towards_the_edges(self):
         for size in ((960, 540), (420, 180)):
@@ -247,7 +361,8 @@ class PictureTests(MarkerCase):
         canvas = self.canvas(controller(reduced_motion=True))
         self.assertEqual(self.show(canvas, 7.15), self.show(canvas, 7.35))         # within one word nothing changes
         self.assertNotEqual(self.show(canvas, 7.15), self.show(canvas, 7.45))
-        self.assertIsNone(self.picture(canvas)._nib())
+        picture = self.picture(canvas)
+        self.assertIsNone(picture._nib(picture.k))
 
     def test_awkward_lines_and_tiny_canvases(self):
         lines = [LyricLine(1 + i * 2, text) for i, text in enumerate(AWKWARD)] + [LyricLine(30, "")]

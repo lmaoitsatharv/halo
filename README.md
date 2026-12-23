@@ -2,7 +2,7 @@
 
 A Windows companion for the music you play, inspired by ambient music lighting and desktop lyrics. It follows **Spotify**, a browser tab (Spotify or Apple Music on the web, YouTube, YouTube Music) or a music app. Independent software; not affiliated with Spotify, Apple, Google, Lumn or Verci.
 
-> **Version:** this guide describes **Halo 0.10.0**. Since 0.6.0 Halo has been the **Gallery wall** design; 0.4.0 and 0.5.0 used a dark glass window with a sidebar, with the same pages and settings.
+> **Version:** this guide describes **Halo 0.10.1**. Since 0.6.0 Halo has been the **Gallery wall** design; 0.4.0 and 0.5.0 used a dark glass window with a sidebar, with the same pages and settings.
 
 ## Download for Windows
 
@@ -25,7 +25,12 @@ Keep **Halo.exe**, **_internal** and **licenses** together in the extracted fold
 
 ![Halo's Listening page on the light wall, playing its original visual demo](docs/images/halo-desktop.png)
 
-## What's new in 0.10.0
+## What's new in 0.10.1
+
+- **Departures** has one even focus. It glides from word to word and everything grows softer smoothly away from it, so no blurred letter stands between sharp ones any more. The board no longer darkens all at once when the singing returns after a break.
+- **Marker** lets go of a line slowly. The old line drifts out of focus over half a second while the next one is sharp by its first word, the light moves over with it, and the pen travels to the next row instead of jumping there.
+
+## In 0.10.0
 
 Four new lyric styles film your song as something real, with a moving camera, a cut for every line and your song's own colours. All four are in **Lyrics**, beside Code.
 

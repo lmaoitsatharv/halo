@@ -38,6 +38,12 @@ PEN_MOST = .17                 # and the pen is never larger than for type this 
 CUT_LEAD = .2                  # a cut lands this long before the first word of its line
 PUNCH = .11                    # how hard the camera springs towards the page in a cut, as a logarithm of the scale
 PAN = .4                       # canvas widths a second: the camera never pans along a row faster
+PULL, LET_GO = .3, .5          # seconds for the lens to find a new row, at most, and to lose the last one
+LOST, UNFOUND = .15, .24       # how soft a row is by then, and before it is found, in ems: as soft as the page round it
+WIDER, OPENING = 1.5, .6       # how much more of the page the lamp lights in a break, and how long it takes to open
+SET_OFF = .28                  # seconds for the smear of a whip to come in
+FAINT = .026                   # a smear shorter than this, in canvas widths, still shows the letters under it
+NEAR_SOFT = 4.                 # pixels of softness up to which the sharp letters still show through
 
 
 # --- the documents -----------------------------------------------------------------------
@@ -1549,7 +1555,7 @@ def _shadow(lamp, wide, cool, w, h, across, down):
     slope, shape = math.tan(math.radians(lean)), min(1.8, across / down)
     along, beside = x + y * slope / shape, y - x * slope * shape
     far = np.where(along < 0, along / left, along / right) ** 2 + np.where(beside < 0, beside / up, beside / foot) ** 2
-    light = np.exp(-(far / (1.5 if wide else 1.)) ** 1.4)
+    light = np.exp(-(far / (WIDER if wide else 1.)) ** 1.4)
     levels = np.ascontiguousarray(np.clip(255 * (1 - light) - 1.5, 0, 246).astype(np.uint8))
     small = QImage(levels.data, levels.shape[1], levels.shape[0], levels.shape[1], QImage.Format.Format_Grayscale8)
     full = small.scaled(levels.shape[1] * 8, levels.shape[0] * 8, Qt.AspectRatioMode.IgnoreAspectRatio,
@@ -1715,13 +1721,19 @@ class _Picture:
         self.travel = self._speed()
         self.flash = 0.
         if not f.reduced:
-            if self.shot.wide:
-                self.scale *= breath(f.seconds)
+            self.scale *= breath(f.seconds) ** self._opened(max(.1, self.shot.glide))
             # A hand holds the camera.
             x += (self._cut_whip() + f.w * .006 * sway(f.seconds * 1.4 + 3)) / self.scale
             y += f.h * .008 * sway(f.seconds * 1.2 + 11) / self.scale
         self.smeared = smear(*self.travel, f.w)
-        if math.hypot(*self.smeared) * f.dpr < 9:
+        if self.shot.glide:
+            # A camera sets off, and so does its smear: it must not be there from one frame to the next. And on a way
+            # that is over at once it would only be a flicker.
+            eased = smooth((t - self.shot.turn) / SET_OFF) * smooth((self.shot.glide - .3) / .25)
+            self.smeared = tuple(way * eased for way in self.smeared)
+        # How far the light and the pen have gone over from the last row to this one.
+        self.over = smooth((t - self.shot.turn) / PULL) if self.k and self.shot.glide and not f.reduced else 1.
+        if math.hypot(*self.smeared) * f.dpr < 6:
             self.smeared = 0., 0.              # too short to see, and dearer than a sharp picture
         speed = self.travel[0] / max(1., f.w) if not f.cut else 0.
         stage.lean(f, self.shot.number + 1, self.shot.wide, -abs(speed))
@@ -1772,8 +1784,13 @@ class _Picture:
                 self._soft(ink)
                 self._sharp(ink)
             p.fillRect(QRectF(0, 0, f.w, f.h), DESK)
-            shutter(p, f.w, f.h, f.dpr, travel, through, (math.ceil(f.h / 2 * lean), math.ceil(f.w / 2 * lean)))
+            # A smear that has only begun does not take the letters away at once; under them it need not be as fine.
+            still = 1 - smooth(math.hypot(*travel) / (FAINT * f.w))
+            shutter(p, f.w, f.h, f.dpr * (1 - .4 * still), travel, through,
+                    (math.ceil(f.h / 2 * lean), math.ceil(f.w / 2 * lean)))
             p.setRenderHint(QPainter.RenderHint.Antialiasing)
+            if still > .02:
+                self._over(p, still)
         else:
             small = QImage(max(1, math.ceil(f.w / BROAD)), max(1, math.ceil(f.h / BROAD)), QImage.Format.Format_RGB32)
             small.fill(DESK)
@@ -1797,13 +1814,34 @@ class _Picture:
         if travel == (0., 0.):
             self._prepare()
 
+    def _over(self, p, strength):
+        """The rows as they are without a smear, all in one go, so that nothing shows through between their pieces."""
+        f, box = self.f, QRectF()
+        for row in [self.stage.shots[k].row for k, _ in self._leaving()] + [self.shot.row]:
+            box = box.united(self.view.mapRect(self.stage.spread(row)))
+        if self.shot.wide or self.shot.row.verse == -2:
+            box = QRectF(0, 0, f.w, f.h)
+        box = QRectF(box.intersected(QRectF(0, 0, f.w, f.h)).toAlignedRect())
+        if box.isEmpty():
+            return
+        layer = _blank(math.ceil(box.width() * f.dpr), math.ceil(box.height() * f.dpr))
+        layer.setDevicePixelRatio(f.dpr)
+        ink = _painter(layer)
+        ink.translate(-box.topLeft())
+        ink.setTransform(self.view, True)
+        self._sharp(ink)
+        ink.end()
+        p.setOpacity(strength)
+        p.drawImage(box.topLeft(), layer)
+        p.setOpacity(1.)
+
     def _soft(self, p):
         """The page out of focus, in its own units."""
         image, room = self.stage.base(self.sheet, self.shot.row, self.shot.wide), self.stage.frame_of(self.sheet)
         p.drawImage(room, image)
 
     def _sharp(self, p):
-        """The row in focus, and the one the focus is leaving; from afar, most of the page."""
+        """The row in focus, and those the focus is leaving; from afar, most of the page."""
         shot, before = self.shot, self.stage.shots[self.k - 1] if self.k else None
         since = self.t - shot.turn
         if shot.wide:
@@ -1812,24 +1850,105 @@ class _Picture:
                 for row in self.sheet.titles if shot.row.verse == -2 else [shot.row]:
                     self._row(p, row, 1., self.k - 1, True)
             if back > 0:
-                self._page(p, back)
+                self._page(p, back, self.k)
             return
-        if (before and before.sheet == shot.sheet and before.row is not shot.row and since < .3 and not self.f.reduced
-                and shot.glide):
-            if before.row.verse == -2:
-                for row in self.sheet.titles:
-                    self._row(p, row, 1 - smooth(since / .3), self.k - 1, True)
-            else:
-                self._row(p, before.row, 1 - smooth(since / .3), self.k - 1, True)
+        leaving = self._leaving()
+        for k, gone in leaving:
+            old = self.stage.shots[k]
+            # It goes out of focus like anything a lens leaves: slowly at first, and it is still there to the last.
+            much, shown = gone * gone * (1.6 - .6 * gone), 1 - smooth((gone - .7) / .3)
+            if old.wide:
+                self._defocused(p, self.afar(k)[0], LOST * EM * much, LOST * EM, shown, lambda ink: self._page(ink, 1., k))
+                continue
+            for row in self.sheet.titles if old.row.verse == -2 else [old.row]:
+                self._defocused(p, self.stage.spread(row), LOST * row.size * much, LOST * row.size, shown,
+                                lambda ink: self._row(ink, row, 1., k, True))
+        lost = 0.                  # how far from being found the row is; with no time for that it is there at once
+        if shot.glide and not self.f.reduced:
+            lead = shot.begin - shot.turn if math.isfinite(shot.begin) else PULL
+            lost = UNFOUND * min(1., lead / .1) * (1 - smooth(since / max(.05, min(PULL, lead * .85))))
         for row in self.sheet.titles if shot.row.verse == -2 else [shot.row]:
-            self._row(p, row, 1., self.k)
+            area = self.stage.spread(row)
+            parts = [(area, 1.)]
+            if leaving:
+                # The paper over these letters has the row above on it, out of focus: it waits until that row is.
+                above = max((each.y for each in self.sheet.printed if each.y < row.y - .1 * row.size), default=-math.inf)
+                edge = row.y - min(.92, max(.76, (row.y - above) / row.size - .4)) * row.size
+                parts = [(QRectF(area.left(), edge, area.width(), area.bottom() - edge), 1.),
+                         (QRectF(area.left(), area.top(), area.width(), edge - area.top()),
+                          smooth((leaving[-1][1] - .7) / .3))]
+            for part, shown in parts:
+                def paint(ink):
+                    ink.save()
+                    if leaving:
+                        ink.setClipRect(part, Qt.ClipOperation.IntersectClip)
+                    self._row(ink, row, shown if ink is p else 1., self.k)
+                    ink.restore()
+                self._defocused(p, part, lost * row.size, UNFOUND * row.size, shown, paint)
 
-    def _page(self, p, opacity):
+    def _leaving(self):
+        """The shots the lens is still losing, the longest gone first, with how far it has lost them: 0 to 1."""
+        shots, k, result, rows = self.stage.shots, self.k, [], [id(self.shot.row)]
+        while k and shots[k].glide and shots[k - 1].sheet == self.shot.sheet and not self.f.reduced:
+            gone = (self.t - shots[k].turn) / LET_GO
+            k -= 1
+            if gone >= 1:
+                break
+            if shots[k].wide or id(shots[k].row) not in rows:
+                rows.append(id(shots[k].row))
+                result.append((k, max(0., gone)))
+        return result[::-1]
+
+    def _defocused(self, p, area, soft, most, shown, paint):
+        """A part of the page, out of focus by this much in page units. paint(painter) draws it sharp, in page units.
+        `most` is how soft it gets on this way: long before that nothing of the sharp letters is left."""
+        whole = p.worldTransform()
+        scale = math.sqrt(abs(whole.determinant()))
+        if soft * scale < .35 or shown <= 0:
+            if shown > 0:
+                paint(p)
+            return
+        reach = max(soft, min(NEAR_SOFT / scale, .5 * most))
+        share = 1.6 / reach                       # so few pixels to a page unit that a small blur is as much as that
+        if soft < reach:
+            paint(p)
+        pad = 5 / share
+        seen = whole.inverted()[0].mapRect(QRectF(p.viewport())).adjusted(-pad, -pad, pad, pad)
+        box = area.adjusted(-pad, -pad, pad, pad).intersected(seen)
+        if box.isEmpty():
+            return
+        halves = max(0, math.floor(math.log2(max(1., scale / share))) - 1)      # letters are made small by halves
+        w, h = max(1, math.ceil(box.width() * share)), max(1, math.ceil(box.height() * share))
+        layer = _blank(w << halves, h << halves)
+        ink = QPainter(layer)
+        ink.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        ink.scale(share * 2 ** halves, share * 2 ** halves)
+        ink.translate(-box.topLeft())
+        paint(ink)
+        ink.end()
+        for k in range(halves):
+            small = _blank(layer.width() // 2, layer.height() // 2)
+            ink = QPainter(small)
+            ink.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+            ink.setCompositionMode(QPainter.CompositionMode.CompositionMode_Source)
+            ink.drawImage(QRectF(0, 0, small.width(), small.height()), layer)
+            ink.end()
+            layer = small
+        _blurred(layer, 3)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing, False)
+        p.setOpacity(shown * min(1., soft / reach))
+        p.drawImage(QRectF(box.x(), box.y(), w / share, h / share), layer)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setOpacity(1.)
+
+    def _page(self, p, opacity, k):
+        """The page as it is seen in a break. Once the camera has left it, only as much of it as is still kept."""
+        shot, (view, made) = self.stage.shots[k], self.afar(k)
         p.setOpacity(opacity)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, False)
         for index in range(BANDS):
-            place, image = self.stage.strip(self.sheet, self.shot, *self.afar(self.k), index)
-            p.drawImage(place, image)
+            if k == self.k or self.stage.strip_key(shot, view, made, index) in self.stage.store:
+                p.drawImage(*self.stage.strip(self.sheet, shot, view, made, index))
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.setOpacity(1.)
 
@@ -1859,7 +1978,8 @@ class _Picture:
         return nib
 
     def _row(self, p, row, opacity, k, leaving=False):
-        """A row in focus with the ink on it so far. One the camera is leaving gets no new pieces."""
+        """A row in focus with the ink on it so far. One the camera is leaving gets no new pieces, but for the ink that
+        still comes."""
         stage, made = self.stage, self.made(k)
         area = stage.spread(row)
         seen = self.view.inverted()[0].mapRect(QRectF(0, 0, self.f.w, self.f.h)).adjusted(-EM, 0, EM, 0)
@@ -1884,8 +2004,12 @@ class _Picture:
             spans = [(stroke.lo - .1 * row.size, stroke.hi + .1 * row.size) for stroke in row.strokes
                      if stroke.begins[0] <= self.f.position]
         p.setRenderHint(QPainter.RenderHint.Antialiasing, False)
+        def reached(index, a, b):
+            return a < area.left() + ((index + 1) * TILE + LAP) / made and b > area.left() + index * TILE / made
         pieces = [index for index in range(first, last + 1) if not leaving
-                  or all(stage.tile_key(row, index, made, inked) in stage.store for inked in (False, True))]
+                  or stage.tile_key(row, index, made, False) in stage.store
+                  and (tip or not any(reached(index, a, b) for a, b in spans)
+                       or stage.tile_key(row, index, made, True) in stage.store)]
         for index in pieces:
             left, right = (area.left() + (index * TILE + x) / made for x in (0, TILE + LAP))
             if row.kind.gap > 2 and any(a <= left and b >= right for a, b in spans):
@@ -1893,7 +2017,7 @@ class _Picture:
             self._part(p, *stage.tile(self.sheet, row, index, made, False), made)
         for index in pieces:
             for a, b in spans:
-                if a < area.left() + ((index + 1) * TILE + LAP) / made and b > area.left() + index * TILE / made:
+                if reached(index, a, b):
                     self._part(p, *stage.tile(self.sheet, row, index, made, True), made, a, b)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         if tip:
@@ -1931,18 +2055,26 @@ class _Picture:
 
     def _light(self, p):
         """The lamp: it stays with the word being sung, and lies darker on what is still to come."""
-        f = self.f
-        if not self.shot.wide and self.shot.row.verse >= 0:
-            self._ahead(p)
-        self._pen(p)
-        veil = self.stage.veil(f, self.sheet, self.shot.wide)
-        aside = max(-POOL, min(POOL, self._lit() / f.w - .5)) * f.w
+        f, over = self.f, self.over
+        if over < 1:
+            self._ahead(p, self.k - 1, 1 - over)
+        self._ahead(p, self.k, over)
+        self._pens(p)
+        open_ = self._opened(OPENING)
+        veil = self.stage.veil(f, self.sheet, open_ == 1)
+        lit = self._lit(self.k) if over == 1 else self._lit(self.k) * over + self._lit(self.k - 1) * (1 - over)
+        aside = max(-POOL, min(POOL, lit / f.w - .5)) * f.w
         tick = math.floor(f.seconds * 24)              # the film's grain moves
         jitter = (0, 0) if f.reduced else (int(chance(tick) * 5), int(chance(tick + .5) * 5))
         p.save()
-        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, False)
+        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, 0 < open_ < 1)
         x = round((aside - POOL * f.w) * f.dpr) - jitter[0]
         p.scale(1 / f.dpr, 1 / f.dpr)
+        if 0 < open_ < 1:              # on its way, the light is the narrow pool made larger
+            middle, wider = QPointF(x + veil.width() / 2, veil.height() * LEVEL), 1 + (math.sqrt(WIDER) - 1) * open_
+            p.translate(middle)
+            p.scale(wider, wider)
+            p.translate(-middle)
         p.setOpacity(1 - .5 * self.flash)
         p.drawImage(QPointF(x, -jitter[1]), veil)
         p.restore()
@@ -1954,21 +2086,31 @@ class _Picture:
                 shade.setColorAt(place, QColor(5, 3, 2, level))
             p.fillRect(QRectF(min(edge, edge + way * rim), 0, rim, f.h), shade)
 
-    def _lit(self):
+    def _opened(self, seconds):
+        """How far the picture has opened for a break, if that takes so long: 0 round a row, 1 over most of the page."""
+        shot, before = self.shot, self.stage.shots[self.k - 1] if self.k else None
+        if self.f.reduced or not shot.glide or before is None or before.wide == shot.wide:
+            return float(shot.wide)
+        way = smooth((self.t - shot.turn) / seconds)
+        return way if shot.wide else 1 - way
+
+    def _lit(self, k):
         """The middle of what the lamp has to light: the row, from its first word in sight to the one being sung."""
-        row, w = self.shot.row, self.f.w
-        if self.shot.wide or row.verse < 0:
+        shot, w = self.stage.shots[k], self.f.w
+        row = shot.row
+        if shot.wide or row.verse < 0:
             return w / 2
         first = row.x if row.way > 0 else row.x + row.width
-        ends = [self.view.map(QPointF(x, row.middle)).x() for x in (first, self.lens.ahead(self.k, self.t))]
+        ends = [self.view.map(QPointF(x, row.middle)).x() for x in (first, self.lens.ahead(k, self.t))]
         return sum(min(.9 * w, max(.1 * w, x)) for x in ends) / 2
 
-    def _ahead(self, p):
+    def _ahead(self, p, k, strength):
         """The shadow over the words that are not sung yet."""
-        f, row = self.f, self.shot.row
-        edge = self.lens.ahead(self.k, self.t)
-        if edge is None:
+        f, shot = self.f, self.stage.shots[k]
+        row = shot.row
+        if shot.wide or row.verse < 0:
             return
+        edge = self.lens.ahead(k, self.t)
         way = row.way
         start, stop = (self.view.map(QPointF(edge + way * reach * EM, row.middle)) for reach in (.1, 7.))
         if start.x() > f.w and way > 0 or start.x() < 0 and way < 0:
@@ -1976,14 +2118,15 @@ class _Picture:
         shade = QLinearGradient(start, stop)
         shade.setColorAt(0, QColor(14, 7, 3, 0))
         for place, level in ((.12, 8), (.3, 32), (.6, 76), (1, 104)):
-            shade.setColorAt(place, QColor(14, 7, 3, level))
+            shade.setColorAt(place, QColor(14, 7, 3, round(level * strength)))
         half = f.h * .08
         p.fillRect(QRectF(QPointF(max(0., start.x() - half), 0), QPointF(f.w, f.h)) if way > 0
                    else QRectF(QPointF(0, 0), QPointF(min(f.w, start.x() + half), f.h)), shade)
 
-    def _nib(self):
-        """(where the pen is on the page, how far it is lifted: 0 to 1) or None while it is out of the picture."""
-        f, row, shot = self.f, self.shot.row, self.shot
+    def _nib(self, k):
+        """(where the pen of a shot is on the page, how far it is lifted: 0 to 1, its row) or None if it has none."""
+        f, shot = self.f, self.stage.shots[k]
+        row = shot.row
         if f.reduced or shot.wide or not row.strokes or not row.steady:
             return None
         position, best = f.position, None
@@ -1991,7 +2134,8 @@ class _Picture:
         strokes = [(each, stroke) for each in rows for stroke in each.strokes]
         for each, stroke in strokes:
             nib = stroke.nib(position)
-            if nib is None:
+            under_way = nib is not None
+            if not under_way:
                 begin = stroke.begins[0]
                 lift = smooth((begin - position - .02) / .34) if math.isfinite(begin) else 1.
                 nib = stroke.lo if stroke.way > 0 else stroke.hi
@@ -1999,18 +2143,39 @@ class _Picture:
                 lift = smooth((position - stroke.finish - .06) / .55)
             else:
                 lift = 1.
-            if best is None or lift < best[1]:
+            if best is None or lift < best[1] or (under_way and lift == best[1]):      # it is with the last it began
                 best = (QPointF(nib, each.middle), lift, each)
-        return best if best and best[1] < .995 else None
+        return best
 
-    def _pen(self, p):
+    def _pens(self, p):
+        """The pen, and for a moment the last one with it: that leaves as this one comes. On the next row of the same
+        line it is the same pen, and goes there."""
+        shot, since = self.shot, self.t - self.shot.turn
+        now, last = self._nib(self.k), self._nib(self.k - 1) if self.k and shot.glide else None
+        if shot.glide and self.k and math.isfinite(shot.begin):
+            gone = 1. if shot.wide else smooth(since / max(.1, shot.begin - shot.turn))
+            if now and last and last[2].verse == now[2].verse and last[2].way == now[2].way:
+                if gone < 1:
+                    now = (last[0] + (now[0] - last[0]) * gone, last[1] + (now[1] - last[1]) * gone
+                           + .05 * math.sin(math.pi * gone), now[2])
+                last = None
+            elif now:
+                now = now[0], max(now[1], 1 - gone), now[2]
+            if last:
+                last = last[0], max(last[1], smooth(since / .3)), last[2]
+        # In a whip there is nothing to see of it.
+        strength = 1 - smooth(math.hypot(*self.smeared) / (.03 * self.f.w))
+        for nib in (last, now):
+            if nib and nib[1] < .995 and strength > .01:
+                p.setOpacity(strength)
+                self._pen(p, *nib)
+                p.setOpacity(1.)
+
+    def _pen(self, p, place, lift, row):
         """The pen itself, too close to the lens to be sharp."""
-        nib = self._nib()
-        if nib is None or self.smeared != (0., 0.):
-            return
-        place, lift, row = nib
         image, tip, parts = _pen_picture(self.stage.colour(row.verse), row.way)
-        em = min(row.size * self.scale, PEN_MOST * self.f.h)
+        # As large as the type, but never larger than one pen can be, nor so short that its end would be seen.
+        em = max(min(row.size * self.scale, PEN_MOST * self.f.h), (self.f.h - self.view.map(place).y()) / 14.5)
         unit = em / PEN_EM            # canvas pixels to a pixel of the picture
         # The tip shows at the foot of the stroke and a little behind its end, clear of the letters it is marking.
         spot = self.view.map(place + QPointF(-row.way * .16, .5) * row.size) + QPointF(0, .06 * em)
