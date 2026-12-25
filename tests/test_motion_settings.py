@@ -106,7 +106,8 @@ class MotionSettingsTests(unittest.TestCase):
     def test_old_lyric_choices_migrate_to_the_retained_illustrated_modes(self):
         for old, expected in (("ship", "ship_visual"), ("fisheye", "fisheye_visual"),
                               ("ship_visual", "ship_visual"), ("fisheye_visual", "fisheye_visual"),
-                              ("visual", "visual")):
+                              ("visual", "fisheye_visual"), ("lyric_monument", "fisheye_visual"),
+                              ("lyric_marquee", "fisheye_visual")):
             with self.subTest(old=old):
                 c = self.controller({"lyric_style": old, "offset": 350, "intensity": 71})
                 self.assertEqual(c.lyric_style, expected)

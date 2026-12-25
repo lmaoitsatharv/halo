@@ -10,7 +10,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from qt_support import ensure_system_fonts
-from halo.extra_lyrics import EXTRA_LYRIC_STYLES, LINE_BASED_STYLES, paint_lyric_mode
+from halo.extra_lyrics import EXTRA_LYRIC_STYLES, paint_lyric_mode
 from halo.lyric_rendering import WordTimeline
 from halo.models import Lyrics, LyricLine, LyricWord, Track
 from halo.widgets import LyricCanvas
@@ -41,7 +41,7 @@ class ExtraLyricTests(unittest.TestCase):
         cls.app = QApplication.instance() or QApplication([])
         ensure_system_fonts()
 
-    def controller(self, style="lyric_monument"):
+    def controller(self, style="lyric_afterimage"):
         return SimpleNamespace(
             lyrics=Lyrics([LyricLine(0, "The evening finds a quiet home"),
                            LyricLine(4, "Our original light stays a little longer"),
@@ -58,11 +58,10 @@ class ExtraLyricTests(unittest.TestCase):
         self.addCleanup(canvas.close)
         return canvas
 
-    def test_catalogue_has_original_compositions_and_line_based_metadata(self):
+    def test_catalogue_has_original_compositions(self):
         self.assertEqual([row[1] for row in EXTRA_LYRIC_STYLES],
-                         ["Monument", "Marquee", "Afterimage", "Strata", "Cascade", "Starline", "Neon", "Impact"])
-        self.assertEqual(len({row[0] for row in EXTRA_LYRIC_STYLES}), 8)
-        self.assertEqual(LINE_BASED_STYLES, {"lyric_monument"})
+                         ["Afterimage", "Strata", "Cascade", "Starline", "Neon", "Impact"])
+        self.assertEqual(len({row[0] for row in EXTRA_LYRIC_STYLES}), 6)
 
     def test_unknown_style_does_not_touch_the_painter(self):
         canvas = self.canvas(self.controller())

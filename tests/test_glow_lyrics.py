@@ -11,7 +11,7 @@ from PySide6.QtWidgets import QApplication
 from qt_support import channels_over_alpha, ensure_system_fonts
 import test_extra_lyrics as shared
 from halo import glow_lyrics
-from halo.extra_lyrics import EXTRA_LYRIC_STYLES, LINE_BASED_STYLES
+from halo.extra_lyrics import EXTRA_LYRIC_STYLES
 from halo.glow_lyrics import (CASCADE_WORDS, GLOW_PIXELS, GLOW_RASTERS, IMPACT_RING_SPAN, NEON_CHANGE, NEON_WORDS,
                               STAR_FLOATING_WORDS, STAR_WORDS, block_ink, impact_pose, neon_flicker, star_field,
                               star_groups, star_ignition, star_label_side, star_reach, star_tempo, star_travel)
@@ -76,7 +76,6 @@ class GlowLyricTests(unittest.TestCase):
         for style in GLOW_STYLES:
             self.assertIn(style, keys)
             self.assertNotIn(style, BASE_MODE_KEYS["lyrics"])
-            self.assertNotIn(style, LINE_BASED_STYLES)
 
     def test_the_current_word_stays_inside_the_canvas_on_every_surface(self):
         for style in GLOW_STYLES:

@@ -79,10 +79,10 @@ class LyricModeTests(unittest.TestCase):
         self.assertEqual((canvas.visual_index, canvas._word_visual), (1., 4.))
         canvas.close()
 
-    def test_visual_paused_initial_frame_does_not_disappear_on_repaint(self):
+    def test_a_paused_first_frame_does_not_disappear_on_repaint(self):
         c = self.controller()
         c.track.playing = False
-        c.lyric_style = "visual"
+        c.lyric_style = "lyric_afterimage"
         canvas = LyricCanvas(c)
         canvas.resize(420, 240)
         first = canvas.grab().toImage()

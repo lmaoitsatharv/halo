@@ -200,28 +200,13 @@ class WordLyricsTests(unittest.TestCase):
                 self.assertEqual(first, canvas.grab().toImage())
                 canvas.close()
 
-    def test_visual_leaves_a_blank_before_first_real_word(self):
-        c = SimpleNamespace(lyrics=parse_lyricsfile(self.original()),
-                            track=Track(duration=12, playing=True), position=1.25,
-                            offset=0, motion_time=10., generation=1, lyric_style="visual",
-                            reduced_motion=True, primary=QColor("#e9b7a1"), secondary=QColor("#c494aa"))
-        canvas = LyricCanvas(c)
-        canvas.resize(420, 240)
-        with patch.object(canvas, "_visual") as words, patch.object(canvas, "_ship_visual") as preview, \
-             patch.object(canvas, "_instrumental") as waiting:
-            canvas.grab()
-            words.assert_not_called()
-            preview.assert_not_called()
-            waiting.assert_not_called()
-        canvas.close()
-
-    def test_fast_source_words_finish_visual_transition_before_replacement(self):
+    def test_fast_source_words_finish_their_transition_before_replacement(self):
         line = LyricLine(1, "One two three", (LyricWord("One ", 1, 1.08),
                                              LyricWord("two ", 1.08, 1.16),
                                              LyricWord("three", 1.16, 1.24)))
         c = SimpleNamespace(lyrics=Lyrics([line]), track=Track(duration=2, playing=True),
                             position=1., offset=0, motion_time=10., generation=1,
-                            lyric_style="visual", reduced_motion=False,
+                            lyric_style="lyric_afterimage", reduced_motion=False,
                             primary=QColor("#e9b7a1"), secondary=QColor("#c494aa"))
         canvas = LyricCanvas(c)
         canvas.timeline = WordTimeline(c.lyrics.lines, 2)

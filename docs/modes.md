@@ -16,7 +16,7 @@ The curated collection is bundled with Halo and needs no account. Your choices s
 
 ## Lyrics
 
-**Monument** makes each verse an asymmetric editorial poster, with a numbered cue rail and ascending whole-line movement. **Marquee** sends a ribbon of words horizontally through an open focal slit. **Afterimage** gives the current word layered outline echoes, with nearby verses framing the composition. **Strata** sets the nearby words on one tilted plane that sways in 3D and swings to a new angle at each line. The current word stays bright and readable, and Reduce motion holds the plane at a fixed angle.
+**Afterimage** gives the current word layered outline echoes, with nearby verses framing the composition. **Strata** sets the nearby words on one tilted plane that sways in 3D and swings to a new angle at each line. The current word stays bright and readable, and Reduce motion holds the plane at a fixed angle.
 
 **Cascade** stacks words as they are sung, with the newest large and lit on a bold block, its symbol beside it, and older words climbing away. **Starline** lands each word as a star at the end of a bright thread, drawing the verse into a map that clears for the next one; a repeated chorus draws the same map. **Neon** shows the whole line as unlit glass tubes that strike on word by word in the album's colour. **Impact** throws one huge word at a time at the screen, with a shockwave in the shape of the word and a brief colour split. Under Reduce motion these four hold still: no flicker, thread animation, shockwave or shake. Through an instrumental break of 1.5 seconds or more, Afterimage and these four fade their words away and bring the next line back as the singing returns. Cascade, Neon and Impact respond to loudness when audio reaction is on, and look complete without it. Songs without word-level timing use estimated word timing, so these word-by-word modes are less exact on them, unless **Learn word timing from playback** is on in **Lyrics → Timing & lyrics**.
 
@@ -31,7 +31,9 @@ The curated collection is bundled with Halo and needs no account. Your choices s
 
 Like Code, they fill the window in rooms that show only words and are a panel elsewhere; as floating lyrics only the words and what carries them are drawn. Each opens on the song's title, if there is time before the first line. Click a line to jump to it. They use the same word timing as the other word-based styles. Under Reduce motion the camera and the pictures hold still.
 
-The included Ship, Fisheye and Visual styles remain available. Their line symbols are Lucide icons drawn as outlines, matched to words by Halo's own English word list, with a sparkle standing in for words it does not know. Ship's symbol follows the first visual line when lyrics wrap. Source-marked singing breaks keep an empty position in the lyric flow.
+**Ship** and **Fisheye** are included as well. Their line symbols are Lucide icons drawn as outlines, matched to words by Halo's own English word list, with a sparkle standing in for words it does not know. Ship's symbol follows the first visual line when lyrics wrap. Source-marked singing breaks keep an empty position in the lyric flow.
+
+Visual, Monument and Marquee were part of Halo until 0.10.1. If you had one of them selected, Halo switches to Fisheye.
 
 ## Immersive rooms
 

@@ -1,8 +1,10 @@
 """Departures: the song on a split-flap board. What the flaps say when, the camera, the surfaces and awkward songs."""
+from dataclasses import replace
 import math
 import os
 import random
 import unittest
+from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -14,7 +16,7 @@ from PySide6.QtWidgets import QApplication
 from halo import departures_lyrics as departures
 from halo.departures_lyrics import (BOUNCE, LANDSCAPE, PITCH, PORTRAIT, Board, DeparturesStage, clusters,
                                      flaps)
-from halo.film import Script
+from halo.film import Script, Store
 from halo.lyric_rendering import WordTimeline
 from halo.models import LyricLine, Lyrics, LyricWord, Track
 from halo.widgets import LyricCanvas
@@ -252,6 +254,178 @@ class FilmTests(Stood):
         finally:
             departures._Scene.pieces = inner
         self.assertGreater(letters, 5000)
+
+    def scene(self, canvas, at):
+        """The frame that was drawn last, to ask it where things are."""
+        stage = self.stage(canvas)
+        f, size = stage._frame(canvas, stage.seconds), math.exp(stage.camera.zoom)
+        return departures._Scene(stage, f, stage._view(f, size * departures.breath(f.seconds)), size, stage.board.shot(at),
+                                 stage.focus)
+
+    @staticmethod
+    def along(image, scene, row, column, down):
+        """How bright the picture is along a line on the board, across the middle of one cell; None: outside of it."""
+        view, x = scene.view, column + np.linspace(.2, .8, 25)
+        y = row * PITCH + down
+        depth = x * view.m13() + y * view.m23() + view.m33()
+        across = (x * view.m11() + y * view.m21() + view.m31()) / depth
+        height = (x * view.m12() + y * view.m22() + view.m32()) / depth
+        if min(across.min(), height.min()) < 2 or across.max() > image.width() - 3 or height.max() > image.height() - 3:
+            return None
+        pixels = np.frombuffer(image.constBits(), np.uint8).reshape(image.height(), image.width(), 4)[..., :3]
+        a, b = np.floor(across).astype(int), np.floor(height).astype(int)
+        u, v = (across - a)[:, None], (height - b)[:, None]
+        return ((pixels[b, a] * (1 - u) + pixels[b, a + 1] * u) * (1 - v)
+                + (pixels[b + 1, a] * (1 - u) + pixels[b + 1, a + 1] * u) * v).mean(1)
+
+    def test_a_rail_is_one_even_line_without_stairs(self):
+        """Along a rail nothing changes from post to post, whatever its angle, in focus or out of it."""
+        canvas, places, uneven = self.canvas(Player(), 1920, 1080), np.linspace(-1, 1, 25), {True: [], False: []}
+        for k in range(round(7.4 * 30), round(11 * 30)):
+            at = k / 30
+            image = self.frame(canvas, at)
+            if k % 12 or at < 8.8 or self.stage(canvas).crispness < 1:
+                continue
+            scene = self.scene(canvas, at)
+            for row in range(scene.board.rows):
+                still = {cell.x + i for cell, _, _, flutter in scene.board.faces(at, row) if flutter is None
+                         for i in range(int(cell.wide))}
+                for column in sorted(still):
+                    for down in (departures.FOOT + .08, departures.FOOT + .11):
+                        line = self.along(image, scene, row, column, down)
+                        if line is not None:
+                            soft = scene._softness(np.array([column + .5]), np.array([row * PITCH + down]))[0]
+                            rest = line - np.polyval(np.polyfit(places, line, 2), places)
+                            uneven[bool(soft < 2)].append(np.abs(rest).max())
+        self.assertGreater(len(uneven[True]), 100)
+        self.assertGreater(len(uneven[False]), 500)
+        self.assertLess(np.quantile(uneven[False], .95), 1.9)
+        self.assertLess(np.quantile(uneven[True], .95), 6.5)
+
+    def test_a_rail_is_as_bright_at_every_size_a_cell_is_drawn(self):
+        works = departures.Works(Store())
+        works.allowance, found = 10 ** 9, []
+        for size in departures.SIZES:
+            image = works._cell(departures.BLANK, 0, size)
+            pixels = departures._pixels(image)[..., :3].mean(-1)
+            total = np.concatenate([[0.], pixels[:, size // 5:size * 4 // 5].mean(1).cumsum()])
+            top, foot = np.interp([1.5 * size, 1.6 * size], np.arange(len(total)), total)
+            found.append((foot - top) / (.1 * size))
+        self.assertLess(max(found) / min(found), 1.1, found)
+
+    def test_the_board_kept_from_frame_to_frame_is_as_if_drawn_anew(self):
+        kept, anew = self.canvas(Player(), 800, 450), self.canvas(Player(), 800, 450)
+        for start, stop in ((0., 1.), (3.2, 7.4), (8.4, 9.6), (11.6, 14.), (16.4, 18.)):
+            for k in range(round(start * 30), round(stop * 30)):
+                if k > round(start * 30):
+                    self.stage(anew).works.known.clear()
+                images = [self.frame(canvas, k / 30) for canvas in (kept, anew)]
+                one, other = (np.frombuffer(image.constBits(), np.uint8).astype(int) for image in images)
+                self.assertLess(np.abs(one - other).max(), 8, k / 30)
+        self.assertTrue(self.stage(kept).works.known)
+
+    def test_the_lamp_does_not_burn_into_half_cells_in_a_break(self):
+        """Letters one and a half cells wide leave half cells at the end of a row; the lamp's light on them has to go again."""
+        song = tuple(LyricLine(at, text) for at, text in ((1, "夜の光が静かに落ちて"), (3, "君と baby 歩く"), (5, "夢の中で会えたなら"),
+                                                          (7, ""), (18, "終わり")))
+        kept, anew = (self.canvas(Player(song, "夜 Night 夜"), 960, 540) for _ in range(2))
+        halves, brightest = 0, 0
+        for k in range(round(5.5 * 15), round(13.5 * 15)):
+            images = []
+            for canvas in (kept, anew):
+                if canvas is anew and canvas.__dict__.get("_film"):
+                    self.stage(anew).works.known.clear()
+                images.append(self.frame(canvas, k / 15))
+            one, other = (np.frombuffer(image.constBits(), np.uint8).astype(int) for image in images)
+            self.assertLess(np.abs(one - other).max(), 16, k / 15)
+            made = self.stage(kept).board
+            halves += sum(cell.wide == .5 for row in range(made.rows) for cell in made.cells(made.page(k / 15), row))
+            brightest = max(brightest, one.max())
+        self.assertGreater(halves, 0)
+        self.assertGreater(brightest, 60)
+
+    def test_a_long_empty_flap_is_not_taken_for_three_short_ones(self):
+        canvas = self.canvas(Player(), 640, 360)
+        for k in range(20):
+            self.frame(canvas, 3. + k / 30)
+        scene = self.scene(canvas, 3.7)
+        scene.glow, some = 0., next(piece for piece in scene.pieces(QTransform(), 1.) if piece.flutter is None)
+        long, run = departures.Flap("", 3.), departures.EMPTY[0]
+        pictures = []
+        for faces in ((long, run), (run, long)):
+            image = QImage(180, 192, QImage.Format.Format_ARGB32_Premultiplied)
+            image.fill(QColor("#050507"))
+            p = QPainter(image)
+            scene._draw(p, [some._replace(face=(flap, departures.WHITE), cell=replace(some.cell, wide=3., look=0), level=1.,
+                                          place=(60., 0., 0., 60., 0., 96. * k), kept=60) for k, flap in enumerate(faces)], None, 60)
+            p.end()
+            pictures.append(departures._pixels(image).astype(int).copy())
+        first, second = pictures
+        self.assertGreater(np.abs(first[:96] - first[96:]).max(), 20)
+        self.assertEqual(np.abs(first[:96] - second[96:]).max(), 0)
+
+    def test_letters_in_focus_are_drawn_from_lettering_of_their_own_size(self):
+        """Enlarged ones would be soft, most of all in the closest shots."""
+        found, stood, drawn = {}, departures._Scene._stood, departures._Scene._draw
+
+        def standing(scene, p, whole, pieces, size, shown=None):
+            scene.wanted = size if shown is not None and any(piece.face[0].text for piece in pieces) else 0
+            return stood(scene, p, whole, pieces, size, shown)
+
+        def drawing(scene, p, pieces, veils=None, flat=0, sharp=False):
+            if sharp and scene.wanted:
+                found.setdefault(scene.shot.kind, []).append(scene.wanted / flat)
+            return drawn(scene, p, pieces, veils, flat, sharp)
+        canvas = self.canvas(Player(), 1920, 1080)
+        with patch.object(departures._Scene, "_stood", standing), patch.object(departures._Scene, "_draw", drawing):
+            for k in range(round(16.6 * 15), round(19.4 * 15)):
+                self.frame(canvas, k / 15)
+        self.assertIn("giant", found)
+        for kind, enlarged in found.items():
+            self.assertLess(np.median(enlarged), 1.2, kind)
+            self.assertLess(max(enlarged), 1.5, kind)
+
+    def test_a_letter_turns_white_without_a_flash_at_the_end(self):
+        canvas = self.canvas(Player(), 1280, 720)
+        for k in range(100):
+            self.frame(canvas, 3. + k / 30)
+        scene, pictures = self.scene(canvas, 6.3), []
+        piece = next(piece for piece in scene.pieces(QTransform(), 1.)
+                     if piece.face[1] == departures.SUNG and piece.flutter is None)
+        piece = piece._replace(place=(60., 0., 0., 60., 0., 0.), size=60., kept=60, level=.86)
+        for cooled in (.5, .998, 1.):
+            scene._cooled = lambda _: cooled
+            image = QImage(60, 96, QImage.Format.Format_ARGB32_Premultiplied)
+            image.fill(QColor("#050507"))
+            p = QPainter(image)
+            scene._draw(p, [piece], None, 60)
+            p.end()
+            pictures.append(departures._pixels(image).astype(int).copy())
+        half, nearly, white = pictures
+        self.assertLess(np.abs(nearly - white).max(), 4)
+        self.assertGreater(np.abs(half - white).max(), 30)
+
+    def test_the_rail_goes_on_under_letters_in_motion(self):
+        """It has no part in what the flaps do: under them it is as bright and as sharp as beside them."""
+        canvas, found = self.canvas(Player(), 1920, 1080), []
+        for k in range(round(7.4 * 30), round(11 * 30)):
+            at = k / 30
+            image = self.frame(canvas, at)
+            if at < 8.8 or self.stage(canvas).crispness < 1:
+                continue
+            scene = self.scene(canvas, at)
+            for row in range(scene.board.rows - 1):
+                cells = {cell.x: flutter for cell, _, _, flutter in scene.board.faces(at, row)}
+                for x, flutter in cells.items():
+                    soft = scene._softness(np.array([x - 1., x + 1.]), np.array([(row + .5) * PITCH] * 2)).max()
+                    if flutter is None or soft > .2 or cells.get(x - 1, flutter) is not None:
+                        continue
+                    here, beside = (self.along(image, scene, row, column, departures.FOOT + .08) for column in (x, x - 1))
+                    if here is not None and beside is not None:
+                        found.append(here.mean() / beside.mean())
+        self.assertGreater(len(found), 20)
+        self.assertGreater(min(found), .8)
+        self.assertLess(max(found), 1.25)
 
     def test_a_row_at_rest_is_remembered_only_as_long_as_it_rests(self):
         made, fresh = board(), board()

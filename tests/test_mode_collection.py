@@ -1,4 +1,5 @@
 """Optional mode selection persists and updates every native selector."""
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -7,7 +8,7 @@ from PySide6.QtCore import QEvent, QSettings, Qt
 from PySide6.QtWidgets import QApplication
 
 from halo.app import Controller, MainWindow
-from halo.mode_catalog import BASE_MODE_KEYS, MODE_FIELDS, all_modes, read_collection
+from halo.mode_catalog import BASE_MODE_KEYS, MODE_FIELDS, all_modes, find_mode, read_collection
 from halo.scene_extras import EXTRA_SCENES, extra_scene_layout
 
 
@@ -55,13 +56,13 @@ class ModeCollectionTests(unittest.TestCase):
         self.windows.append(window)
         return window
 
-    def test_catalogue_contains_fourteen_optional_modes_across_three_categories(self):
+    def test_catalogue_contains_twelve_optional_modes_across_three_categories(self):
         modes = all_modes()
         self.assertEqual(len({spec.identity for spec in modes}), len(modes))
-        self.assertEqual(len([spec for spec in modes if not spec.included]), 14)
+        self.assertEqual(len([spec for spec in modes if not spec.included]), 12)
         for kind in MODE_FIELDS:
             self.assertEqual(len([spec for spec in modes if spec.kind == kind and not spec.included]),
-                             8 if kind == "lyrics" else 3)
+                             6 if kind == "lyrics" else 3)
 
     def test_default_selectors_keep_the_familiar_included_modes(self):
         c = self.controller()
@@ -71,25 +72,25 @@ class ModeCollectionTests(unittest.TestCase):
     def test_adding_a_mode_does_not_change_playback_lyrics_or_active_choices(self):
         c = self.controller()
         before = (c.track, c.lyrics, c.position, c.generation, c.lyric_style, c.immersive_mode, c.halo_mode)
-        self.assertTrue(c.add_mode("lyrics", "lyric_marquee"))
-        self.assertTrue(c.add_mode("lyrics", "lyric_marquee"))
-        self.assertEqual(c.added_modes["lyrics"], ["lyric_marquee"])
+        self.assertTrue(c.add_mode("lyrics", "lyric_strata"))
+        self.assertTrue(c.add_mode("lyrics", "lyric_strata"))
+        self.assertEqual(c.added_modes["lyrics"], ["lyric_strata"])
         self.assertEqual(before, (c.track, c.lyrics, c.position, c.generation, c.lyric_style, c.immersive_mode, c.halo_mode))
 
     def test_add_and_remove_refresh_main_immersive_and_settings_without_restart(self):
         c = self.controller()
         window = self.window(c)
-        c.add_mode("lyrics", "lyric_marquee")
+        c.add_mode("lyrics", "lyric_strata")
         for selector in (window.immersive.style_select,):
-            self.assertGreaterEqual(selector.findData("lyric_marquee"), 0)
-        self.assertIn("lyric_marquee", {tile.mode_id for tile in window.mode_tiles})
-        c.set("lyric_style", "lyric_marquee")
-        self.assertEqual(window.immersive.style_select.currentData(), "lyric_marquee")
-        self.assertTrue(c.remove_mode("lyrics", "lyric_marquee"))
+            self.assertGreaterEqual(selector.findData("lyric_strata"), 0)
+        self.assertIn("lyric_strata", {tile.mode_id for tile in window.mode_tiles})
+        c.set("lyric_style", "lyric_strata")
+        self.assertEqual(window.immersive.style_select.currentData(), "lyric_strata")
+        self.assertTrue(c.remove_mode("lyrics", "lyric_strata"))
         self.assertEqual(c.lyric_style, "ship_visual")
         for selector in (window.immersive.style_select,):
-            self.assertEqual(selector.findData("lyric_marquee"), -1)
-        self.assertNotIn("lyric_marquee", {tile.mode_id for tile in window.mode_tiles})
+            self.assertEqual(selector.findData("lyric_strata"), -1)
+        self.assertNotIn("lyric_strata", {tile.mode_id for tile in window.mode_tiles})
 
     def test_chosen_collection_and_active_extras_survive_reload(self):
         c = self.controller()
@@ -111,7 +112,7 @@ class ModeCollectionTests(unittest.TestCase):
                           for i in range(studio.background_controls[field].count())] for field in fields}
         self.assertTrue(all(before.values()))
         c.add_mode("halo", "aurora")
-        c.add_mode("lyrics", "lyric_monument")
+        c.add_mode("lyrics", "lyric_starline")
         for field in fields:
             selector = studio.background_controls[field]
             self.assertEqual([(selector.itemData(i), selector.itemText(i)) for i in range(selector.count())], before[field])
@@ -124,13 +125,31 @@ class ModeCollectionTests(unittest.TestCase):
         self.assertFalse(c.add_mode("lyrics", "scene_gallery"))
         self.assertFalse(c.remove_mode("lyrics", "ship_visual"))
 
+    def test_styles_halo_no_longer_has_give_way_to_fisheye(self):
+        for gone in ("visual", "lyric_monument", "lyric_marquee"):
+            with self.subTest(style=gone):
+                settings = QSettings(self.path, QSettings.Format.IniFormat)
+                settings.setValue("lyric_style", gone)
+                settings.setValue("added_modes", json.dumps({"lyrics": [gone, "lyric_neon"]}))
+                settings.sync()
+                c = self.controller()
+                self.assertEqual(c.lyric_style, "fisheye_visual")
+                self.assertEqual(c.settings.value("lyric_style"), "fisheye_visual")
+                self.assertEqual(c.added_modes["lyrics"], ["lyric_neon"])
+                self.assertFalse(c.add_mode("lyrics", gone))
+                self.assertIsNone(find_mode("lyrics", gone))
+                self.assertNotIn(gone, [key for key, _, _ in c.mode_specs("lyric_style")])
+                c.set("lyric_style", "ship_visual")
+                c.set("lyric_style", gone)
+                self.assertEqual(c.lyric_style, "fisheye_visual")
+
     def test_selected_extra_is_recovered_if_collection_record_is_missing(self):
         settings = QSettings(self.path, QSettings.Format.IniFormat)
-        settings.setValue("lyric_style", "lyric_monument")
+        settings.setValue("lyric_style", "lyric_starline")
         settings.sync()
         c = self.controller()
-        self.assertTrue(c.has_mode("lyrics", "lyric_monument"))
-        self.assertEqual(c.lyric_style, "lyric_monument")
+        self.assertTrue(c.has_mode("lyrics", "lyric_starline"))
+        self.assertEqual(c.lyric_style, "lyric_starline")
 
     def test_each_added_scene_uses_its_real_layout_and_fits_compact_and_large_views(self):
         c = self.controller()

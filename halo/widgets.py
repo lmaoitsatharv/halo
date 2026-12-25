@@ -9,7 +9,7 @@ from PySide6.QtWidgets import QWidget
 from .models import floating_geometry, TAGLINE
 from .glow import paint_edge_glow
 from .taskbar import allow_taskbar_reveal
-from .extra_lyrics import LINE_BASED_STYLES, paint_lyric_mode
+from .extra_lyrics import paint_lyric_mode
 from .filmed import FILMED
 from .room_light import mix
 from .lens import (COLUMN_SHARE, LENS_STRENGTH, MIN_CANVAS, lens_disabled, lens_geometry, magnification,
@@ -157,7 +157,7 @@ class LyricCanvas(QWidget):
                   (position < self._last_position - .15 or
                    position - self._last_position > max(.85, elapsed * 2 + .35)))
         # Word-heavy cues must not snap Ship's whole-line scroll into place.
-        whole_line = canonical_lyric_style(getattr(c, "lyric_style", "fisheye_visual")) in ({"ship_visual"} | LINE_BASED_STYLES)
+        whole_line = canonical_lyric_style(getattr(c, "lyric_style", "fisheye_visual")) == "ship_visual"
         word_jump = (not whole_line
                      and abs(word_index - self._word_visual) > 8)
         reset = (self.last_generation != c.generation or jumped or self._last_motion is None
@@ -415,9 +415,6 @@ class LyricCanvas(QWidget):
             pass
         elif style == "ship_visual":
             self._ship_visual(p, index, motion)
-        elif style == "visual":
-            if word_index >= 0 and self.timeline.display_words[word_index].text != "♪":
-                self._visual(p, index, word_index, fraction, motion, transition)
         elif not self._fisheye_lens(p, index, word_index, motion):
             # Empty cues occupy a real scroll position; only their ink is
             # omitted, so context stays above/below an empty centre.
@@ -658,28 +655,6 @@ class LyricCanvas(QWidget):
                 self._text(p, shape, w / 2, h / 2 + h / 2 * ny, WHITE, max(.2, 1 - abs(delta) * .2),
                            magnification(ny) * flat)
         return True
-
-    def _visual(self, p, index, word_index, fraction, motion, transition):
-        c = self.controller
-        w, h = self.width(), self.height()
-        word = self.timeline.display_words[word_index]
-        size = self._base_size() * 1.35
-        symbol_radius = min(h * .13, size * .58)
-        lift = 0 if getattr(c, "reduced_motion", False) else math.sin(motion * 1.1) * min(4, h * .012)
-        self._symbol(p, word.text, w / 2, h * .24 + lift, symbol_radius, .83, motion)
-        shape = self._word_shape(word.text, max(1, w - 56), h * .27, size)
-        if (0 <= self._previous_word < len(self.timeline.display_words) and transition < 1
-                and self.timeline.display_words[self._previous_word].text != "♪"):
-            previous = self.timeline.display_words[self._previous_word]
-            old = self._word_shape(previous.text, max(1, w - 56), h * .27, size)
-            self._text(p, old, w / 2, h * .5 - transition * 15, WHITE, (1 - transition) * .55, 1 - transition * .07)
-        self._text(p, shape, w / 2, h * .5 + (1 - transition) * 13, c.primary, transition, .90 + transition * .10)
-        # Follow the supplied word duration, or the line-based estimate.
-        length = min(w * .15, 64)
-        p.setPen(QPen(alpha(c.primary, .28), 2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-        p.drawLine(QPointF(w / 2 - length / 2, h * .69), QPointF(w / 2 + length / 2, h * .69))
-        p.setPen(QPen(alpha(c.primary, .8), 2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-        p.drawLine(QPointF(w / 2 - length / 2, h * .69), QPointF(w / 2 - length / 2 + length * fraction, h * .69))
 
     def mouseMoveEvent(self, event):
         # Across a whole window the hand shows only over a line that can be clicked.

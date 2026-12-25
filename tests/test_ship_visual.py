@@ -39,10 +39,11 @@ class ShipVisualTests(unittest.TestCase):
         return canvas
 
     def test_only_illustrated_modes_remain_with_simple_names(self):
-        self.assertEqual([(key, label) for key, label, _ in LYRIC_STYLES[:3]],
-                         [("ship_visual", "Ship"), ("fisheye_visual", "Fisheye"), ("visual", "Visual")])
+        self.assertEqual([(key, label) for key, label, _ in LYRIC_STYLES[:2]],
+                         [("ship_visual", "Ship"), ("fisheye_visual", "Fisheye")])
         self.assertNotIn("ship", {key for key, _, _ in LYRIC_STYLES})
         self.assertNotIn("fisheye", {key for key, _, _ in LYRIC_STYLES})
+        self.assertNotIn("visual", {key for key, _, _ in LYRIC_STYLES})
 
     def test_wrapped_lyric_symbols_align_with_first_ink_line_and_remain_clickable(self):
         for words in ("Our original heart stays close while this long quiet sentence wraps onto another line",

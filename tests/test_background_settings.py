@@ -246,7 +246,7 @@ class BackgroundSettingsTests(unittest.TestCase):
         self.assertTrue(page.viewport().rect().contains(self.studio.background_motion_note.mapTo(page.viewport(), self.studio.background_motion_note.rect().center())))
         self.studio.select(2, animate=False)
         styles = [tile for tile in self.studio.mode_tiles if tile.setting == "lyric_style"]
-        self.assertEqual(len(styles), 9)
+        self.assertEqual(len(styles), 8)
         self.assertIn("ship_visual", {tile.mode_id for tile in styles})
         for tile in styles:
             self.assertGreaterEqual(tile.width(), 130)

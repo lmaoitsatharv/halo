@@ -285,7 +285,7 @@ class CanvasTests(unittest.TestCase):
 
     def test_it_is_an_included_style(self):
         self.assertIn("lyric_code", BASE_MODE_KEYS["lyrics"])
-        self.assertEqual(BASE_MODE_KEYS["lyrics"][3:5], ("lyric_code", "lyric_code_colour"))
+        self.assertEqual(BASE_MODE_KEYS["lyrics"][2:4], ("lyric_code", "lyric_code_colour"))
         names = [entry[:2] for entry in LYRIC_STYLES]
         for style in (("lyric_code", "Code"), ("lyric_code_colour", "Code colour")):
             self.assertIn(style, names)
@@ -562,7 +562,7 @@ class PreviewTests(unittest.TestCase):
         self.assertTrue(filmed.fills("lyric_code", "water", True))
         self.assertTrue(filmed.fills("lyric_code_colour", "lyrics"))
         self.assertFalse(filmed.fills("lyric_code", "studio"))
-        self.assertFalse(filmed.fills("visual", "lyrics"))
+        self.assertFalse(filmed.fills("fisheye_visual", "lyrics"))
 
     def test_a_style_card_keeps_its_own_rounded_corners(self):
         from PySide6.QtCore import QRectF
@@ -615,7 +615,7 @@ class RoomTests(unittest.TestCase):
 
     def test_changing_style_gives_the_room_back(self):
         window = self.room("lyrics")
-        window.controller.set("lyric_style", "visual")
+        window.controller.set("lyric_style", "ship_visual")
         self.assertFalse(window.canvas.full_bleed)
         self.assertLess(window.canvas.height(), window.height())
         self.assertEqual(window.canvas.cursor().shape(), Qt.CursorShape.PointingHandCursor)

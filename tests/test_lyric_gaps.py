@@ -11,7 +11,7 @@ from halo.lyric_rendering import (LYRIC_STYLES, WordTimeline, lyric_presence, ca
 from halo.models import Lyrics, LyricLine, LyricWord, Track, parse_lrc
 from halo.widgets import LyricCanvas
 
-CORE_STYLES = tuple(spec for spec in LYRIC_STYLES if spec[0] in {"ship_visual", "fisheye_visual", "visual"})
+CORE_STYLES = tuple(spec for spec in LYRIC_STYLES if spec[0] in {"ship_visual", "fisheye_visual"})
 
 
 class LyricGapTests(unittest.TestCase):
@@ -79,7 +79,7 @@ class LyricGapTests(unittest.TestCase):
                             c.motion_time += .1
                             canvas.grab()
                             self.assertEqual(canvas.visual_index, expected)
-                            self.assertEqual(text.called, style != "visual" or expected in (1, 4))
+                            text.assert_called()
                             text.reset_mock()
                         dots.assert_not_called()
 
@@ -126,7 +126,7 @@ class LyricGapTests(unittest.TestCase):
                         self.assertGreaterEqual(canvas._word_visual, previous_word)
                         self.assertLess(canvas._word_visual, 4)
                         self.assertEqual(canvas._active_word, 4)
-                        self.assertEqual(text.called, style != "visual")
+                        text.assert_called()
                         previous_line, previous_word = canvas.visual_index, canvas._word_visual
                         text.reset_mock()
                     dots.assert_not_called()
@@ -143,7 +143,7 @@ class LyricGapTests(unittest.TestCase):
                  patch.object(canvas, "_word_shape", wraps=canvas._word_shape) as words:
                 canvas.grab()
                 rendered = [call.args[0] for call in shapes.call_args_list + words.call_args_list]
-                self.assertEqual(bool(rendered), style != "visual")
+                self.assertTrue(rendered)
                 self.assertTrue(all("ocean" not in text and "moon" not in text for text in rendered))
             self.assertEqual(canvas.visual_index, 0)
 
@@ -178,8 +178,6 @@ class LyricGapTests(unittest.TestCase):
 
     def test_gap_keeps_context_above_and_below_a_clear_centre(self):
         for style, _, _ in CORE_STYLES:
-            if style == "visual":
-                continue  # This style intentionally shows only one word.
             for surface in ("preview", "floating", "immersive"):
                 with self.subTest(style=style, surface=surface):
                     c = self.controller(style)

@@ -2,7 +2,7 @@
 
 A Windows companion for the music you play, inspired by ambient music lighting and desktop lyrics. It follows **Spotify**, a browser tab (Spotify or Apple Music on the web, YouTube, YouTube Music) or a music app. Independent software; not affiliated with Spotify, Apple, Google, Lumn or Verci.
 
-> **Version:** this guide describes **Halo 0.10.1**. Since 0.6.0 Halo has been the **Gallery wall** design; 0.4.0 and 0.5.0 used a dark glass window with a sidebar, with the same pages and settings.
+> **Version:** this guide describes **Halo 0.10.2**. Since 0.6.0 Halo has been the **Gallery wall** design; 0.4.0 and 0.5.0 used a dark glass window with a sidebar, with the same pages and settings.
 
 ## Download for Windows
 
@@ -25,7 +25,13 @@ Keep **Halo.exe**, **_internal** and **licenses** together in the extracted fold
 
 ![Halo's Listening page on the light wall, playing its original visual demo](docs/images/halo-desktop.png)
 
-## What's new in 0.10.1
+## What's new in 0.10.2
+
+- The lines in **Departures** are smooth. The metal rails between the rows used to climb in small steps where they were out of focus, and break slightly from one flap to the next. Each rail is now one straight, even line.
+- The row in focus melts into the blur beside it instead of stopping at the edge of a flap, falling flaps have a clean edge, and a line no longer flashes as it turns white.
+- **Visual**, **Monument** and **Marquee** are no longer part of Halo. If you were using one of them, Halo switches to **Fisheye**; pick another in **Lyrics** at any time.
+
+## In 0.10.1
 
 - **Departures** has one even focus. It glides from word to word and everything grows softer smoothly away from it, so no blurred letter stands between sharp ones any more. The board no longer darkens all at once when the singing returns after a break.
 - **Marker** lets go of a line slowly. The old line drifts out of focus over half a second while the next one is sharp by its first word, the light moves over with it, and the pen travels to the next row instead of jumping there.
@@ -141,7 +147,6 @@ The lyric-style selector controls the main preview, floating lyrics and all imme
 
 - **Ship:** smooth whole-line scrolling, smaller surrounding lines and fine, unframed illustrations. No word highlighting or spotlight box.
 - **Fisheye:** a kinetic word stack with quieter surrounding words and tilted colour strips, bent by a GPU lens when one is available, with [Lucide](https://lucide.dev) line symbols.
-- **Visual:** one large word and symbol at a time, with soft transitions.
 - **Code:** the song typed live into a code editor, letter by letter, in orange and white. A camera follows the cursor, sways and whips back for each new line.
 - **Code colour:** the same editor in your song's own colours, with a light under the page that swells with the music.
 - **Marker:** your song on a printed page, filmed up close while a highlighter runs over every word, cutting from one document to the next.
@@ -151,15 +156,13 @@ The lyric-style selector controls the main preview, floating lyrics and all imme
 
 Open **Modes** (or **Browse modes** in Immersive's menu, or **Modes** in the tray menu) to browse live previews of more lyric styles, immersive rooms and halo lights. **Add to my modes** saves a look to its usual selector; **Use mode** adds and applies it. Search, category filters, **My modes** and **Hide included** help keep your collection organised.
 
-Fourteen additional designs are available in the bundled gallery:
+Twelve additional designs are available in the bundled gallery:
 
 | Lyrics | Immersive rooms | Halo light |
 | --- | --- | --- |
-| **Monument** — an editorial verse poster | **Gallery** — framed artwork with a travelling key-light | **Aurora** — flowing light curtains |
-| **Marquee** — a horizontal word ribbon | **Runway** — a perspective light corridor | **Echo** — opposing waves and expanding ripples |
-| **Afterimage** — layered typographic echoes | **Refraction** — glass facets and spectral ribbons | **Meteor** — three separated comets and their trails |
-| **Strata** — a tilted wall of words that sways in 3D and swings to each new line | | |
-| **Cascade** — words climb a rising stack, the newest large and lit on a bold block | | |
+| **Afterimage** — layered typographic echoes | **Gallery** — framed artwork with a travelling key-light | **Aurora** — flowing light curtains |
+| **Strata** — a tilted wall of words that sways in 3D and swings to each new line | **Runway** — a perspective light corridor | **Echo** — opposing waves and expanding ripples |
+| **Cascade** — words climb a rising stack, the newest large and lit on a bold block | **Refraction** — glass facets and spectral ribbons | **Meteor** — three separated comets and their trails |
 | **Starline** — a bright line travels to each word and lands as it is sung, where the star sparks; each verse clears for the next | | |
 | **Neon** — a line of glass tubes that strike on word by word | | |
 | **Impact** — one huge word at a time, thrown at the screen with a shockwave | | |

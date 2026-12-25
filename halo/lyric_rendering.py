@@ -25,10 +25,11 @@ from .symbol_lexicon import KINDS, WEAK_WORDS, WORD_KINDS
 LYRIC_STYLES = (
     ("ship_visual", "Ship", "Flowing full lines with delicate illustrations and a quiet, spacious focus."),
     ("fisheye_visual", "Fisheye", "The flowing word lens with expressive illustrated symbols."),
-    ("visual", "Visual", "One bold word at a time, paired with a floating symbol."),
 ) + INCLUDED_LYRIC_STYLES + EXTRA_LYRIC_STYLES
 FLOW_SECONDS = .35
-LYRIC_STYLE_ALIASES = {"ship": "ship_visual", "fisheye": "fisheye_visual"}
+# Older names, and the styles Halo no longer has: whoever used one of those gets Fisheye.
+LYRIC_STYLE_ALIASES = {"ship": "ship_visual", "fisheye": "fisheye_visual", "visual": "fisheye_visual",
+                       "lyric_monument": "fisheye_visual", "lyric_marquee": "fisheye_visual"}
 
 
 def canonical_lyric_style(value):

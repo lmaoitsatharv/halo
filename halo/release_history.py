@@ -5,6 +5,8 @@ in the same words as the release's opening line on GitHub.
 """
 
 RELEASES = (
+    ("0.10.2", "25 December 2026",
+     "Smooth, straight lines in Departures, and three lyric styles leave Halo: Visual, Monument and Marquee."),
     ("0.10.1", "23 December 2026",
      "Smoother focus in Departures and Marker: the blur is even now, and old lines drift out of focus instead of snapping."),
     ("0.10.0", "23 December 2026",

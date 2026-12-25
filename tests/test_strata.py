@@ -13,7 +13,7 @@ from PySide6.QtWidgets import QApplication
 from qt_support import ensure_system_fonts
 import test_extra_lyrics as shared
 from halo import extra_lyrics
-from halo.extra_lyrics import EXTRA_LYRIC_STYLES, LINE_BASED_STYLES, StrataPose, strata_pose
+from halo.extra_lyrics import EXTRA_LYRIC_STYLES, StrataPose, strata_pose
 from halo.mode_catalog import BASE_MODE_KEYS
 from halo.models import LyricLine, LyricWord, Lyrics
 
@@ -82,7 +82,6 @@ class StrataTests(unittest.TestCase):
     def test_strata_is_optional(self):
         self.assertIn("lyric_strata", {row[0] for row in EXTRA_LYRIC_STYLES})
         self.assertNotIn("lyric_strata", BASE_MODE_KEYS["lyrics"])
-        self.assertNotIn("lyric_strata", LINE_BASED_STYLES)
 
     def test_pose_stays_within_limits_across_the_motion_range(self):
         for tenth in range(0, 3000):

@@ -16,6 +16,7 @@ from halo.mode_catalog import all_modes
 from halo.mode_library import ModeLibrary, _font
 
 from tests.test_mode_library_ui import LibraryController
+from tests.qt_support import ensure_system_fonts
 
 
 class EmptyTitleBarTests(unittest.TestCase):
@@ -286,6 +287,7 @@ class HideIncludedTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
+        ensure_system_fonts()
 
     def setUp(self):
         self.owner = QWidget()

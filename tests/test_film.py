@@ -245,7 +245,7 @@ class StageTests(unittest.TestCase):
     def test_leaving_the_style_lets_the_stage_go(self):
         canvas = self.canvas()
         self.show(canvas, 3.)
-        canvas.controller.lyric_style = "visual"
+        canvas.controller.lyric_style = "ship_visual"
         canvas.controller.position = 3.1
         image = QImage(640, 360, QImage.Format.Format_ARGB32_Premultiplied)
         p = QPainter(image)
@@ -274,14 +274,14 @@ class CatalogueTests(unittest.TestCase):
 
     def test_they_come_with_halo_after_code(self):
         keys = [key for key, _, _ in LYRIC_STYLES]
-        self.assertEqual(tuple(keys[3:5]), ("lyric_code", "lyric_code_colour"))
-        self.assertEqual(keys[5:9], [key for key, _, _ in FILMED_LYRIC_STYLES])
+        self.assertEqual(tuple(keys[2:4]), ("lyric_code", "lyric_code_colour"))
+        self.assertEqual(keys[4:8], [key for key, _, _ in FILMED_LYRIC_STYLES])
         self.assertTrue(FILMED <= set(BASE_MODE_KEYS["lyrics"]))
 
     def test_every_style_has_a_stage(self):
         for style in FILMED:
             self.assertIsInstance(filmed.stage(style), Stage)
-        self.assertRaises(KeyError, filmed.stage, "visual")
+        self.assertRaises(KeyError, filmed.stage, "fisheye_visual")
 
     def test_no_style_keeps_the_painter_it_was_given(self):
         # A window's painter that outlives its paint event takes the whole program down with it.
@@ -394,7 +394,7 @@ class RoomTests(unittest.TestCase):
         self.assertFalse(window.canvas.full_bleed or window.canvas.in_room)
         self.assertEqual(self.bare(window).pixelColor(3, window.height() // 2).red() > 150, False)
         window = self.room()
-        window.controller.set("lyric_style", "visual")
+        window.controller.set("lyric_style", "ship_visual")
         self.assertFalse(window.canvas.in_room)
         window.controller.set("lyric_style", "lyric_code")
         self.assertTrue(window.canvas.full_bleed)

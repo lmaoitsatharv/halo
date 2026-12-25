@@ -420,7 +420,7 @@ class CanvasController:
         self.lyrics = Lyrics(list(LINES))
         self.track = Track(duration=18, playing=True)
         self.position, self.offset, self.generation, self.motion_time = 5.1, 0, 1, 10.
-        self.lyric_style, self.reduced_motion = "visual", True
+        self.lyric_style, self.reduced_motion = "fisheye_visual", True
         self.primary, self.secondary = QColor("#e0d4f0"), QColor("#9b88cf")
 
     def seek(self, value):
@@ -433,24 +433,13 @@ class CanvasTests(unittest.TestCase):
         cls.app = QApplication.instance() or QApplication([])
         ensure_system_fonts()
 
-    def canvas(self, style="visual"):
+    def canvas(self, style="fisheye_visual"):
         c = CanvasController()
         c.lyric_style = style
         canvas = LyricCanvas(c, "immersive")
         canvas.resize(600, 300)
         self.addCleanup(canvas.close)
         return c, canvas
-
-    def shown(self, canvas, method="_visual"):
-        seen = []
-        real = getattr(canvas, method)
-
-        def spy(p, index, word_index, *rest):
-            seen.append(word_index)
-            return real(p, index, word_index, *rest)
-        with patch.object(canvas, method, side_effect=spy):
-            canvas.grab()
-        return seen[-1]
 
     def peak_speed(self, learned):
         """Peak words per second of the on-screen position through a burst of quick and slow words."""

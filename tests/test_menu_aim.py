@@ -19,7 +19,7 @@ class MenuAimTests(unittest.TestCase):
         self.host.resize(200, 200)
         self.host.show()
         styles = lambda: [MenuEntry("radio", name) for name in
-                          ("Ship", "Fisheye", "Visual", "Monument", "Marquee", "Afterimage", "Strata", "Cascade",
+                          ("Ship", "Fisheye", "Code", "Marker", "Departures", "Afterimage", "Strata", "Cascade",
                            "Starline", "Neon", "Impact")]
         rooms = lambda: [MenuEntry("radio", name) for name in ("Studio", "Lyrics only", "Cinema")]
         lights = lambda: [MenuEntry("radio", name) for name in ("Orbit", "Aurora", "Neon", "Liquid")]
