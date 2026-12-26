@@ -12,8 +12,11 @@ FILMED_LYRIC_STYLES = (
     ("lyric_departures", "Departures", "A station board that clatters into each line, flap by flap, as it is sung."),
     ("lyric_titles", "Opening titles", "The first minute of a film: wide lettering, light through haze, a new shot for every line."),
     ("lyric_cutout", "Cutout", "Stop-motion paper: words cut from magazines, laid over pieces of your cover."),
+    ("lyric_phone", "Phone", "Your song pops up on a phone: a timer, a map, a payment, a message, a few words at a time."),
 )
-FILMED = frozenset(key for key, _, _ in FILMED_LYRIC_STYLES)
+# Filmed too, but added from the library: extra_lyrics.py names them.
+FILMED_EXTRAS = ("lyric_afterimage", "lyric_strata")
+FILMED = frozenset(key for key, _, _ in FILMED_LYRIC_STYLES) | frozenset(FILMED_EXTRAS)
 
 # How much of a room Code's page hides when it fills it; moving rooms still breathe through it.
 PAGE_COVER = {"flow_lyrics": .8, "water": .88}
@@ -38,6 +41,12 @@ def stage(style):
         from .titles_lyrics import TitlesStage as Stage
     elif style == "lyric_cutout":
         from .cutout_lyrics import CutoutStage as Stage
+    elif style == "lyric_phone":
+        from .phone_lyrics import PhoneStage as Stage
+    elif style == "lyric_strata":
+        from .strata_lyrics import StrataStage as Stage
+    elif style == "lyric_afterimage":
+        from .afterimage_lyrics import AfterimageStage as Stage
     else:
         raise KeyError(style)
     return Stage()

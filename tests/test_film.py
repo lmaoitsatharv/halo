@@ -13,7 +13,7 @@ from PySide6.QtWidgets import QApplication, QWidget
 
 from halo import film, filmed
 from halo.film import Dye, Frame, Script, Stage, Store, duet, fold, luminance, smear, soften, stream
-from halo.filmed import FILMED, FILMED_LYRIC_STYLES, fills, page_cover
+from halo.filmed import FILMED, FILMED_EXTRAS, FILMED_LYRIC_STYLES, fills, page_cover
 from halo.immersive import Immersive
 from halo.lyric_rendering import LYRIC_STYLES, WordTimeline
 from halo.mode_catalog import BASE_MODE_KEYS
@@ -275,8 +275,9 @@ class CatalogueTests(unittest.TestCase):
     def test_they_come_with_halo_after_code(self):
         keys = [key for key, _, _ in LYRIC_STYLES]
         self.assertEqual(tuple(keys[2:4]), ("lyric_code", "lyric_code_colour"))
-        self.assertEqual(keys[4:8], [key for key, _, _ in FILMED_LYRIC_STYLES])
-        self.assertTrue(FILMED <= set(BASE_MODE_KEYS["lyrics"]))
+        self.assertEqual(keys[4:4 + len(FILMED_LYRIC_STYLES)], [key for key, _, _ in FILMED_LYRIC_STYLES])
+        self.assertTrue(FILMED - set(FILMED_EXTRAS) <= set(BASE_MODE_KEYS["lyrics"]))
+        self.assertFalse(set(FILMED_EXTRAS) & set(BASE_MODE_KEYS["lyrics"]))      # those are added from the library
 
     def test_every_style_has_a_stage(self):
         for style in FILMED:

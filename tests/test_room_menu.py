@@ -8,6 +8,7 @@ from PySide6.QtGui import QColor
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QAbstractButton, QApplication, QComboBox, QPushButton
 
+from qt_support import ensure_system_fonts
 from halo import theme
 from halo.app import Controller, MainWindow
 from halo.gallery import HandsetButton, mix, song_light
@@ -18,6 +19,7 @@ class RoomMenuTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
+        ensure_system_fonts()
 
     def setUp(self):
         scratch = Path(__file__).resolve().parents[1] / ".cache"

@@ -2,7 +2,7 @@
 
 A Windows companion for the music you play, inspired by ambient music lighting and desktop lyrics. It follows **Spotify**, a browser tab (Spotify or Apple Music on the web, YouTube, YouTube Music) or a music app. Independent software; not affiliated with Spotify, Apple, Google, Lumn or Verci.
 
-> **Version:** this guide describes **Halo 0.10.2**. Since 0.6.0 Halo has been the **Gallery wall** design; 0.4.0 and 0.5.0 used a dark glass window with a sidebar, with the same pages and settings.
+> **Version:** this guide describes **Halo 0.11.0**. Since 0.6.0 Halo has been the **Gallery wall** design; 0.4.0 and 0.5.0 used a dark glass window with a sidebar, with the same pages and settings.
 
 ## Download for Windows
 
@@ -25,7 +25,16 @@ Keep **Halo.exe**, **_internal** and **licenses** together in the extracted fold
 
 ![Halo's Listening page on the light wall, playing its original visual demo](docs/images/halo-desktop.png)
 
-## What's new in 0.10.2
+## What's new in 0.11.0
+
+- **Phone, a new lyric style.** Your song pops up on a phone a few words at a time: on a timer, a map, a payment, a card or a message. It is in **Lyrics**, after Cutout.
+- **Strata, made again.** Solid letters stand in a canyon of layered card in your song's colours. A word rises as it is sung, and the camera flies on past the letters into the canyon with every line.
+- **Afterimage, made again.** Words land white-hot, and their ghosts stay burned in: first glowing, then dark in the song's other colour. The last words stay through a break.
+- **Departures** is sharp while it flips. The letters rushing past on a tile used to be smeared; each one is now drawn clearly, and the lines between the rows stay as smooth as in 0.10.2.
+
+Strata and Afterimage are in **Modes**: choose **Add to my modes** or **Use mode**. If you already use one of them, it changes to the new look by itself.
+
+## In 0.10.2
 
 - The lines in **Departures** are smooth. The metal rails between the rows used to climb in small steps where they were out of focus, and break slightly from one flap to the next. Each rail is now one straight, even line.
 - The row in focus melts into the blur beside it instead of stopping at the edge of a flap, falling flaps have a clean edge, and a line no longer flashes as it turns white.
@@ -153,6 +162,7 @@ The lyric-style selector controls the main preview, floating lyrics and all imme
 - **Departures:** a station board that clatters into each line, flap by flap, as it is sung.
 - **Opening titles:** the first minute of a film, with wide lettering, light through haze and a new shot for every line.
 - **Cutout:** stop-motion paper, with words cut from magazines and laid over torn pieces of your cover.
+- **Phone:** your song pops up on a phone a few words at a time, as a timer, a map, a payment or a message.
 
 Open **Modes** (or **Browse modes** in Immersive's menu, or **Modes** in the tray menu) to browse live previews of more lyric styles, immersive rooms and halo lights. **Add to my modes** saves a look to its usual selector; **Use mode** adds and applies it. Search, category filters, **My modes** and **Hide included** help keep your collection organised.
 
@@ -160,8 +170,8 @@ Twelve additional designs are available in the bundled gallery:
 
 | Lyrics | Immersive rooms | Halo light |
 | --- | --- | --- |
-| **Afterimage** — layered typographic echoes | **Gallery** — framed artwork with a travelling key-light | **Aurora** — flowing light curtains |
-| **Strata** — a tilted wall of words that sways in 3D and swings to each new line | **Runway** — a perspective light corridor | **Echo** — opposing waves and expanding ripples |
+| **Afterimage** — words land white-hot and their ghosts stay burned in | **Gallery** — framed artwork with a travelling key-light | **Aurora** — flowing light curtains |
+| **Strata** — solid letters in a canyon of coloured card, with a camera that flies on into it at every line | **Runway** — a perspective light corridor | **Echo** — opposing waves and expanding ripples |
 | **Cascade** — words climb a rising stack, the newest large and lit on a bold block | **Refraction** — glass facets and spectral ribbons | **Meteor** — three separated comets and their trails |
 | **Starline** — a bright line travels to each word and lands as it is sung, where the star sparks; each verse clears for the next | | |
 | **Neon** — a line of glass tubes that strike on word by word | | |

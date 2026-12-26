@@ -293,6 +293,18 @@ def deep(colour, level):
     return colour
 
 
+def rich(colour, level):
+    """The colour turned down until it is no brighter than this, and stronger for it, as light in the dark is."""
+    hue, strength, value = max(0., colour.hsvHueF()), colour.hsvSaturationF(), colour.valueF()
+    strength = min(1., strength * 1.12 + (.22 * min(1., strength / .4)) * (1 - strength))
+    for _ in range(80):
+        colour = QColor.fromHsvF(hue, strength, value)
+        if luminance(colour) <= level:
+            break
+        value *= .95
+    return colour
+
+
 def strong(colour):
     """Whether this is a colour at all, and not a grey."""
     return colour.isValid() and colour.hsvSaturationF() > .16 and colour.valueF() > .1

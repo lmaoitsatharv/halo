@@ -8,7 +8,7 @@ MODE_FIELDS = {"lyrics": "lyric_style", "scenes": "immersive_mode", "halo": "hal
 MODE_TITLES = {"lyrics": "Lyrics", "scenes": "Immersive", "halo": "Halo light"}
 BASE_MODE_KEYS = {
     "lyrics": ("ship_visual", "fisheye_visual", "lyric_code", "lyric_code_colour",
-               "lyric_marker", "lyric_departures", "lyric_titles", "lyric_cutout"),
+               "lyric_marker", "lyric_departures", "lyric_titles", "lyric_cutout", "lyric_phone"),
     "scenes": ("studio", "lyrics", "cinema", "orbit", "flow", "flow_lyrics", "vinyl", "horizon", "water"),
     "halo": ("aura", "orbit", "wave", "pulse", "prism", "neon", "liquid"),
 }

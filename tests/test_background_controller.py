@@ -130,7 +130,7 @@ class BackgroundControllerTests(unittest.TestCase):
             for selector in (window.immersive.style_select,):
                 self.assertEqual([selector.itemText(i) for i in range(selector.count())],
                                  ["Ship", "Fisheye", "Code", "Code colour", "Marker", "Departures",
-                                  "Opening titles", "Cutout"])
+                                  "Opening titles", "Cutout", "Phone"])
                 self.assertEqual(selector.findData("ship"), -1)
                 self.assertEqual(selector.findData("fisheye"), -1)
         finally:

@@ -372,10 +372,10 @@ class FilmTests(Stood):
             scene.wanted = size if shown is not None and any(piece.face[0].text for piece in pieces) else 0
             return stood(scene, p, whole, pieces, size, shown)
 
-        def drawing(scene, p, pieces, veils=None, flat=0, sharp=False):
-            if sharp and scene.wanted:
+        def drawing(scene, p, pieces, veils=None, flat=0):
+            if scene.wanted:
                 found.setdefault(scene.shot.kind, []).append(scene.wanted / flat)
-            return drawn(scene, p, pieces, veils, flat, sharp)
+            return drawn(scene, p, pieces, veils, flat)
         canvas = self.canvas(Player(), 1920, 1080)
         with patch.object(departures._Scene, "_stood", standing), patch.object(departures._Scene, "_draw", drawing):
             for k in range(round(16.6 * 15), round(19.4 * 15)):
@@ -426,6 +426,30 @@ class FilmTests(Stood):
         self.assertGreater(len(found), 20)
         self.assertGreater(min(found), .8)
         self.assertLess(max(found), 1.25)
+
+    def test_flaps_running_through_their_letters_are_as_clear_as_letters_at_rest(self):
+        """They are in focus before they fall, drawn once more in full detail, and nothing smears them."""
+        canvas, softest, shown = self.canvas(Player(), 1280, 720), [], []
+        for k in range(round(8.6 * 60), round(11.6 * 60)):
+            at = k / 60
+            self.frame(canvas, at)
+            if self.stage(canvas).crispness < 1:
+                continue
+            scene = self.scene(canvas, at)
+            scene.pieces(QTransform(), 1.)
+            crisp = dict(scene.crisp(1.))
+            for number, piece in enumerate(scene.all):
+                if piece.flutter is not None and piece.quick(at) and piece.flutter.faces[-1][1] == departures.SUNG \
+                        and any(flap.text for flap, _ in departures.falling(piece.flutter, at)[:2]):
+                    softest.append(piece.soft)
+                    shown.append(min(crisp.get(number, (0.,))))
+        self.assertGreater(len(shown), 200)
+        self.assertLess(np.percentile(softest, 95), .6)
+        self.assertGreater(np.percentile(shown, 5), .8)
+        # The picture of a letter passed on the way is that of the same letter at rest.
+        works, face = self.stage(canvas).works, (departures.Flap("K"), departures.SUNG)
+        works.allowance = 10 ** 9
+        self.assertEqual(works.cell(face, 0, 90, True), works.cell(face, 0, 90))
 
     def test_a_row_at_rest_is_remembered_only_as_long_as_it_rests(self):
         made, fresh = board(), board()

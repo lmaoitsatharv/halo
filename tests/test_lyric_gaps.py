@@ -194,8 +194,7 @@ class LyricGapTests(unittest.TestCase):
 
 
     def test_only_the_styles_that_framed_breaks_with_quiet_lines_go_blank(self):
-        self.assertEqual(BREAK_BLANK_STYLES, {"lyric_afterimage", "lyric_cascade", "lyric_starline",
-                                              "lyric_neon", "lyric_impact"})
+        self.assertEqual(BREAK_BLANK_STYLES, {"lyric_cascade", "lyric_starline", "lyric_neon", "lyric_impact"})
         for style in [spec[0] for spec in LYRIC_STYLES]:
             for surface in ("preview", "floating", "immersive"):
                 with self.subTest(style=style, surface=surface):
@@ -203,7 +202,7 @@ class LyricGapTests(unittest.TestCase):
                     canvas = self.canvas(c, surface)
                     with patch.object(canvas, "_paint_style") as paint:
                         canvas.grab()
-                        # A break: the five show nothing; Ship, Fisheye and the rest keep their own break look.
+                        # A break: the four show nothing; Ship, Fisheye and the rest keep their own break look.
                         self.assertEqual(paint.called, style not in BREAK_BLANK_STYLES)
                         paint.reset_mock()
                         c.position = 3

@@ -162,7 +162,7 @@ class WordTimeline:
 
 # Breaks in the singing. The styles that frame a break with the lines either side of it (quiet
 # verses above and below an empty centre) show nothing instead; the rest keep their own break looks.
-BREAK_BLANK_STYLES = frozenset({"lyric_afterimage", "lyric_cascade", "lyric_starline", "lyric_neon", "lyric_impact"})
+BREAK_BLANK_STYLES = frozenset({"lyric_cascade", "lyric_starline", "lyric_neon", "lyric_impact"})
 BREAK_MIN = 1.5   # seconds; a shorter pause between lines keeps the words in view
 BREAK_OUT = .5    # seconds for the words to fade as a break begins
 BREAK_IN = .35    # seconds for the next line to fade up when the singing returns

@@ -11,9 +11,13 @@ from PySide6.QtWidgets import QApplication
 
 from qt_support import ensure_system_fonts
 from halo.extra_lyrics import EXTRA_LYRIC_STYLES, paint_lyric_mode
+from halo.filmed import FILMED
 from halo.lyric_rendering import WordTimeline
 from halo.models import Lyrics, LyricLine, LyricWord, Track
 from halo.widgets import LyricCanvas
+
+# Afterimage and Strata are pictures of their own, with tests of their own.
+QUIET_STYLES = [row for row in EXTRA_LYRIC_STYLES if row[0] not in FILMED]
 
 
 class LibraryLyricCanvas(LyricCanvas):
@@ -41,7 +45,7 @@ class ExtraLyricTests(unittest.TestCase):
         cls.app = QApplication.instance() or QApplication([])
         ensure_system_fonts()
 
-    def controller(self, style="lyric_afterimage"):
+    def controller(self, style="lyric_cascade"):
         return SimpleNamespace(
             lyrics=Lyrics([LyricLine(0, "The evening finds a quiet home"),
                            LyricLine(4, "Our original light stays a little longer"),
@@ -83,7 +87,7 @@ class ExtraLyricTests(unittest.TestCase):
                 self.assertEqual(len(hashes), len(EXTRA_LYRIC_STYLES))
 
     def test_blank_break_keeps_context_and_never_shapes_a_music_note(self):
-        for style, _, _ in EXTRA_LYRIC_STYLES:
+        for style, _, _ in QUIET_STYLES:
             with self.subTest(style=style):
                 c = self.controller(style)
                 c.position = 9
@@ -99,7 +103,7 @@ class ExtraLyricTests(unittest.TestCase):
                         self.assertTrue(abs(x - canvas.width() / 2) > 60 or abs(y - canvas.height() / 2) > 35)
 
     def test_pause_freezes_decoration_even_with_an_external_clock(self):
-        for style, _, _ in EXTRA_LYRIC_STYLES:
+        for style, _, _ in QUIET_STYLES:
             with self.subTest(style=style):
                 c = self.controller(style)
                 c.reduced_motion = False
@@ -125,7 +129,7 @@ class ExtraLyricTests(unittest.TestCase):
                 self.assertEqual(canvas._extra_lyric_motion[2], 0)
 
     def test_each_design_has_live_motion_without_a_new_word(self):
-        for style, _, _ in EXTRA_LYRIC_STYLES:
+        for style, _, _ in QUIET_STYLES:
             with self.subTest(style=style):
                 c = self.controller(style)
                 c.reduced_motion = False
@@ -135,7 +139,7 @@ class ExtraLyricTests(unittest.TestCase):
                 self.assertNotEqual(first, canvas.grab().toImage())
 
     def test_seeking_and_new_song_use_current_data_without_stale_text(self):
-        for style, _, _ in EXTRA_LYRIC_STYLES:
+        for style, _, _ in QUIET_STYLES:
             with self.subTest(style=style):
                 c = self.controller(style)
                 canvas = self.canvas(c)
@@ -155,7 +159,7 @@ class ExtraLyricTests(unittest.TestCase):
                 self.assertEqual(canvas._extra_lyric_motion[2], 0)
 
     def test_long_unicode_fits_and_work_is_bounded_per_frame(self):
-        for style, _, _ in EXTRA_LYRIC_STYLES:
+        for style, _, _ in QUIET_STYLES:
             for text in ("Original horizon " * 18, "原创文字照亮我们的天空" * 12,
                          "हवा में नई रोशनी " * 12, "Original" * 45):
                 with self.subTest(style=style, text=text[:8]):
@@ -166,13 +170,11 @@ class ExtraLyricTests(unittest.TestCase):
                     with patch.object(canvas, "_shape", wraps=canvas._shape) as lines, \
                          patch.object(canvas, "_word_shape", wraps=canvas._word_shape) as words:
                         canvas.grab()
-                        # Strata is a wall of up to 48 words, so it gets its own bound.
-                        limit = 48 if style == "lyric_strata" else 20
-                        self.assertLessEqual(len(lines.call_args_list) + len(words.call_args_list), limit)
+                        self.assertLessEqual(len(lines.call_args_list) + len(words.call_args_list), 20)
                     self.assertLessEqual(len(canvas.type_cache.items), canvas.type_cache.limit)
 
     def test_visible_text_clicks_use_the_existing_seek_contract(self):
-        for style, _, _ in EXTRA_LYRIC_STYLES:
+        for style, _, _ in QUIET_STYLES:
             with self.subTest(style=style):
                 c = self.controller(style)
                 c.offset = 250
@@ -194,20 +196,6 @@ class ExtraLyricTests(unittest.TestCase):
             self.assertEqual(tuple(c.lyrics.lines), before)
             self.assertEqual(canvas.timeline.words[0].begin, 0)
             self.assertTrue(all(0 <= line < len(c.lyrics.lines) for _, line in canvas._hit_rows))
-
-    def test_afterimage_outline_cache_reuses_ink_and_has_a_pixel_budget(self):
-        c = self.controller("lyric_afterimage")
-        canvas = self.canvas(c)
-        canvas.grab()
-        keys = [entry[1].cacheKey() for entry in canvas._afterimage_outlines.values()]
-        self.assertTrue(keys)
-        canvas.grab()
-        self.assertEqual(keys, [entry[1].cacheKey() for entry in canvas._afterimage_outlines.values()])
-        for hue in range(24):
-            c.secondary = QColor.fromHsl(hue * 15, 120, 180)
-            canvas.grab()
-            self.assertLessEqual(len(canvas._afterimage_outlines), 12)
-            self.assertLessEqual(canvas._afterimage_outline_pixels, 2_000_000)
 
 
 if __name__ == "__main__":

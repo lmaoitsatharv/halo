@@ -1,380 +1,202 @@
-"""Strata: a tilted wall of words, tested with original text and the shared lyric fixtures."""
-import hashlib
+"""Strata: the way down the canyon, letters that rise as they are sung, and room for every word."""
 import math
-from types import SimpleNamespace
+import os
 import unittest
-from unittest.mock import patch
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QTransform
-from PySide6.QtTest import QTest
+from PySide6.QtGui import QColor, QImage, QPainter, QTransform
 from PySide6.QtWidgets import QApplication
 
+from halo.lettering import block, cut, outline, spaces
+from halo.lyric_rendering import WordTimeline
+from halo.film import Script
+from halo.models import LyricLine, Lyrics
+from halo.strata_lyrics import FACE, RISE, rise, travel
+from halo.widgets import LyricCanvas
 from qt_support import ensure_system_fonts
-import test_extra_lyrics as shared
-from halo import extra_lyrics
-from halo.extra_lyrics import EXTRA_LYRIC_STYLES, StrataPose, strata_pose
-from halo.mode_catalog import BASE_MODE_KEYS
-from halo.models import LyricLine, LyricWord, Lyrics
+from test_code_lyrics import SONG, controller, timed
 
-CURRENT = QColor("#f4f4ef")
-WALL_LINES = ("Original light and colours drifting over the quiet water tonight",
-              "Our waves find their way along a long and winding silver coast",
-              "Every small horizon opens on a new and brighter morning sky",
-              "A new original horizon leaves the harbour lanterns burning low",
-              "We keep the slow river moving through the valley after dark")
+LONG = (LyricLine(0, ""), timed(3, "Every small horizon opens on a new and brighter morning sky tonight", .25),
+        timed(6.6, "and", .3), timed(7.1, "we keep the slow river moving through the valley", .2), LyricLine(10, ""),
+        timed(18, "after dark", .5))
 
 
-class StrataTests(unittest.TestCase):
+def script(lines):
+    return Script(list(lines), WordTimeline(list(lines), 60), "Night Lines", "The Harbour")
+
+
+class FilmedCase(unittest.TestCase):
+    style = "lyric_strata"
+
     @classmethod
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
         ensure_system_fonts()
 
-    def controller(self):
-        return shared.ExtraLyricTests.controller(self, "lyric_strata")
+    def canvas(self, lines=LONG, mode="immersive", size=(960, 540), full=True, **changes):
+        c = controller(lyric_style=self.style, **changes)
+        c.lyrics = Lyrics(list(lines))
+        canvas = LyricCanvas(c, mode)
+        canvas.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        canvas.resize(*size)
+        canvas.set_full_bleed(full)
+        self.addCleanup(canvas.close)
+        return canvas
 
-    def canvas(self, c, mode="immersive", size=(800, 500)):
-        return shared.ExtraLyricTests.canvas(self, c, mode, size)
+    def show(self, canvas, position, motion=None):
+        c = canvas.controller
+        c.position, c.motion_time = position, position if motion is None else motion
+        image = QImage(canvas.width(), canvas.height(), QImage.Format.Format_ARGB32_Premultiplied)
+        image.fill(0)
+        p = QPainter(image)
+        canvas.paint_onto(p)
+        p.end()
+        return image
 
-    def drawn(self, canvas):
-        """Every word inked in one paint, with the painter transform it was drawn under."""
-        real_text, real_raster, seen = canvas._text, extra_lyrics._strata_raster, []
-
-        def note(p, shape, x, y, colour, opacity):
-            seen.append(SimpleNamespace(transform=QTransform(p.transform()), shape=shape, x=x, y=y,
-                                        colour=colour, opacity=opacity))
-
-        def text(p, shape, x, y, colour, opacity=1, scale=1, angle=0):
-            note(p, shape, x, y, colour, opacity)
-            return real_text(p, shape, x, y, colour, opacity, scale, angle)
-
-        def raster(owner, p, shape, x, y, colour, opacity):
-            note(p, shape, x, y, colour, opacity)
-            return real_raster(owner, p, shape, x, y, colour, opacity)
-        with patch.object(canvas, "_text", side_effect=text), \
-             patch.object(extra_lyrics, "_strata_raster", side_effect=raster):
-            canvas.grab()
-        return seen
+    def stage(self, canvas):
+        return canvas._film[1]
 
     @staticmethod
-    def centre(word):
-        return word.transform.map(QPointF(word.x, word.y))
+    def white(image):
+        """The share of the picture that is the white of sung words."""
+        spots = [image.pixelColor(x, y) for x in range(0, image.width(), 6) for y in range(0, image.height(), 6)]
+        return sum(min(s.red(), s.green(), s.blue()) > 215 for s in spots) / len(spots)
 
-    @staticmethod
-    def width(word):
-        """The word's width on screen against the same word laid flat."""
-        half = word.shape.bounds.width() / 2
-        a = word.transform.map(QPointF(word.x - half, word.y))
-        b = word.transform.map(QPointF(word.x + half, word.y))
-        return math.hypot(b.x() - a.x(), b.y() - a.y())
 
-    @staticmethod
-    def middle(size):
-        """The centre 60% of a canvas, with room for the rounding of a word held on its edge."""
-        return QRectF(size[0] * .2, size[1] * .2, size[0] * .6, size[1] * .6).adjusted(-1e-6, -1e-6, 1e-6, 1e-6)
+class LetteringTests(FilmedCase):
+    def test_a_verse_is_cut_into_pieces_that_hold_every_word_once(self):
+        for lines in (SONG, LONG, [timed(1, "one two three four five six seven eight nine ten", .1), timed(9, "end")]):
+            for verse in script(lines).verses:
+                for letters in (13, 26):
+                    parts = cut(verse, letters, .42)
+                    self.assertEqual((parts[0][0], parts[-1][1]), (0, len(verse.words)))
+                    self.assertTrue(all(a[1] == b[0] and a[0] < a[1] for a, b in zip(parts, parts[1:])))
 
-    @staticmethod
-    def digest(canvas):
-        image = canvas.grab().toImage()
-        return hashlib.sha256(image.constBits()).hexdigest()
+    def test_a_block_stays_in_its_room_and_its_words_apart(self):
+        for texts in (["ONE"], "EVERY SMALL HORIZON OPENS ON A NEW MORNING".split(), ["X" * 300], ["夜の", "光が"]):
+            placed, _ = block(texts, [True] * len(texts), FACE, 900, 500, 300)
+            self.assertEqual(len(placed), len(texts))
+            for i, word in enumerate(placed):
+                self.assertTrue(QRectF(-451, -251, 902, 502).contains(word.path.boundingRect()), texts)
+                for other in placed[i + 1:]:
+                    self.assertFalse(word.path.boundingRect().adjusted(1, 1, -1, -1).intersects(
+                        other.path.boundingRect().adjusted(1, 1, -1, -1)), texts)
 
-    def test_strata_is_optional(self):
-        self.assertIn("lyric_strata", {row[0] for row in EXTRA_LYRIC_STYLES})
-        self.assertNotIn("lyric_strata", BASE_MODE_KEYS["lyrics"])
+    def test_arabic_runs_from_the_right(self):
+        placed, _ = block(["يا", "نور"], [True, True], FACE, 900, 200, 200)
+        self.assertGreater(placed[0].box.center().x(), placed[1].box.center().x())
 
-    def test_pose_stays_within_limits_across_the_motion_range(self):
-        for tenth in range(0, 3000):
-            pose = strata_pose(tenth / 10, tenth // 40, .2, 0, False)
-            self.assertLessEqual(abs(pose.yaw), 32)
-            self.assertLessEqual(abs(pose.pitch), 12)
-            self.assertLessEqual(abs(pose.roll), 4)
+    def test_scripts_without_spaces_are_set_without_them(self):
+        self.assertEqual(spaces("夜の光 baby", ["夜の", "光", "baby"]), [False, False, True])
 
-    def test_sway_follows_its_three_unrelated_periods(self):
-        rest = strata_pose(0, 0, 1, 0, False)
-        self.assertEqual(rest, StrataPose(18, -6, 0, 1))
-        self.assertEqual(strata_pose(0, 1, 1, 0, False), StrataPose(-18, 6, 0, 1))
-        for period, field, amplitude in ((7.1, "yaw", 14), (8.9, "pitch", 6), (6.3, "roll", 4)):
-            with self.subTest(field=field):
-                start = getattr(rest, field)
-                self.assertAlmostEqual(getattr(strata_pose(period, 0, 1, 0, False), field), start)
-                self.assertAlmostEqual(getattr(strata_pose(period / 4, 0, 1, 0, False), field), start + amplitude)
-                self.assertAlmostEqual(getattr(strata_pose(period * .75, 0, 1, 0, False), field), start - amplitude)
+    def test_a_word_of_nothing_visible_does_no_harm(self):
+        self.assertTrue(outline("\u200b", FACE)[1] > 0)
 
-    def test_new_line_whips_with_overshoot(self):
-        start = strata_pose(5, 2, 0, 0, False).yaw
-        peak = max(abs(strata_pose(5, 2, t / 100, 0, False).yaw - start) for t in range(0, 36))
-        settled = abs(strata_pose(5, 2, .35, 0, False).yaw - start)
-        self.assertGreater(peak, settled)
 
-    def test_whip_starts_at_the_previous_lines_offset_and_ends_on_the_new_one(self):
-        self.assertAlmostEqual(strata_pose(0, 3, 0, 0, False).yaw, strata_pose(0, 2, 1, 0, False).yaw)
-        self.assertAlmostEqual(strata_pose(0, 3, .35, 0, False).yaw, strata_pose(0, 3, 9, 0, False).yaw)
+class StrataTests(FilmedCase):
+    def test_a_word_is_up_as_it_is_sung_and_comes_to_rest(self):
+        self.assertEqual(rise(-.2), 0)
+        self.assertGreater(rise(0), .7)
+        self.assertAlmostEqual(rise(3), 1, places=3)
+        self.assertLess(max(rise(i / 100) for i in range(300)), 1.25)
+        steps = [rise(i / 120) for i in range(-20, 200)]
+        self.assertLess(max(abs(b - a) for a, b in zip(steps, steps[1:])), .16)
 
-    def test_pulse_adds_pitch_and_scale(self):
-        base, loud = strata_pose(5, 2, 1, 0, False), strata_pose(5, 2, 1, 1, False)
-        self.assertAlmostEqual(loud.pitch - base.pitch, 6)
-        self.assertAlmostEqual(loud.scale, base.scale * 1.04)
+    def test_the_flight_starts_and_ends_at_the_speeds_beside_it(self):
+        self.assertEqual(travel(0, 0, 1, .1, .1), 0)
+        self.assertAlmostEqual(travel(1, 0, 1, .1, .1), 1)
+        self.assertAlmostEqual(travel(.001, 0, 1, .1, .1) / .001, .1, places=2)
 
-    def test_reduced_motion_holds_a_fixed_pose(self):
-        self.assertEqual(strata_pose(9, 3, .1, 1, True), StrataPose(-24, 8, 0, 1))
+    def test_the_camera_only_ever_goes_further_down(self):
+        canvas = self.canvas()
+        self.show(canvas, 0)
+        stage = self.stage(canvas)
+        depths = [stage._path(i / 60, False)[0] for i in range(60 * 26)]
+        self.assertTrue(all(b >= a - 1e-6 for a, b in zip(depths, depths[1:])))
+        self.assertLess(max(b - a for a, b in zip(depths, depths[1:])), 200)
+        self.assertGreater(depths[-1], stage.plates[-1].z - 1000)
 
-    def test_current_word_stays_in_the_centre_and_readable(self):
-        for surface, size in (("immersive", (1000, 620)), ("floating", (350, 140))):
-            with self.subTest(surface=surface):
-                c = self.controller()
-                c.reduced_motion = False
-                c.position = .2
-                canvas = self.canvas(c, surface, size)
-                middle = self.middle(size)
-                seen = 0
-                for _ in range(300):
-                    c.motion_time += .1
-                    c.position += .05
-                    current = [word for word in self.drawn(canvas) if word.colour == CURRENT]
-                    self.assertLessEqual(len(current), 1)
-                    for word in current:
-                        seen += 1
-                        self.assertTrue(middle.contains(self.centre(word)), (self.centre(word), middle))
-                        self.assertGreaterEqual(self.width(word), word.shape.bounds.width() * .6 - 1e-6)
-                self.assertGreater(seen, 200)
+    def test_groups_stand_behind_one_another_and_a_break_is_a_longer_way(self):
+        canvas = self.canvas()
+        self.show(canvas, 0)
+        plates = self.stage(canvas).plates
+        ways = [b.z - a.z for a, b in zip(plates, plates[1:])]
+        self.assertTrue(all(way >= 800 for way in ways))
+        self.assertEqual(max(ways), ways[-1])
 
-    def long_wall(self):
-        c = self.controller()
-        c.lyrics = Lyrics([LyricLine(5 * i, line) for i, line in enumerate(WALL_LINES)])
-        c.track.duration = 5 * len(WALL_LINES)
-        return c
+    def test_every_word_being_sung_is_inside_the_picture(self):
+        for mode, size, full in (("immersive", (1280, 720), True), ("immersive", (420, 900), True),
+                                 ("immersive", (640, 430), False), ("floating", (900, 200), False)):
+            canvas = self.canvas(mode=mode, size=size, full=full)
+            self.show(canvas, 0)
+            stage = self.stage(canvas)
+            for plate in stage.plates:
+                for word, begin in zip(plate.placed, plate.begins):
+                    self.show(canvas, max(0, begin) + .1)
+                    frame = stage._frame(canvas, max(0, begin) + .1)
+                    view, _ = stage._look(frame)
+                    x, y = stage._middle(plate.z)
+                    box = (QTransform.fromTranslate(x, y) * view.plane(plate.z - RISE)).mapRect(word.path.boundingRect())
+                    self.assertTrue(QRectF(0, 0, *size).adjusted(-2, -2, 2, 2).contains(box), (mode, size, begin, box))
 
-    def test_reduced_motion_moves_the_wall_only_when_it_must(self):
-        for surface, size, most in (("immersive", (968, 524), 70), ("floating", (860, 220), 40)):
-            with self.subTest(surface=surface):
-                c = self.long_wall()
-                canvas = self.canvas(c, surface, size)
-                canvas.grab()
-                wall = QPointF(size[0] / 2, size[1] / 2)
-                spots = []
-                for word in canvas.timeline.display_words:
-                    c.position = word.begin + .001
-                    current = [seen for seen in self.drawn(canvas) if seen.colour == CURRENT]
-                    self.assertEqual(len(current), 1)
-                    self.assertTrue(self.middle(size).contains(self.centre(current[0])), word.text)
-                    spots.append(current[0].transform.map(wall))
-                moves = [math.hypot(b.x() - a.x(), b.y() - a.y()) for a, b in zip(spots, spots[1:])]
-                self.assertLess(sum(moves) / len(moves), most)
-                self.assertLess(max(moves), size[0] * .3)
-                self.assertGreater(sum(move < 2 for move in moves), len(moves) / 2)
+    def test_words_light_up_one_after_the_other(self):
+        canvas = self.canvas([timed(3, "slow river moving", 1.), LyricLine(8, "")])
+        levels = [self.white(self.show(canvas, at, 0)) for at in (2.7, 3.8, 4.8, 5.8)]
+        self.assertLess(levels[0], .002)
+        self.assertTrue(all(b > a + .01 for a, b in zip(levels, levels[1:])), levels)
 
-    def test_current_word_keeps_its_width_on_large_canvases(self):
-        poses = [StrataPose(yaw, pitch, roll, 1.) for yaw in (-32, -20, 20, 32) for pitch in (-12, 0, 18)
-                 for roll in (-4, 4)]
-        for size in ((1944, 1100), (2787, 1100), (3170, 1820)):
-            with self.subTest(size=size):
-                c = self.long_wall()
-                canvas = self.canvas(c, "immersive", size)
-                canvas.grab()
-                px = canvas._base_size() * 1.05
-                words = canvas.timeline.display_words
-                for line in (1, 2):
-                    spoken = [i for i, word in enumerate(words) if word.line == line]
-                    for word_index in (spoken[0], spoken[len(spoken) // 2], spoken[-1]):
-                        placed = extra_lyrics._strata_layout(
-                            canvas, line, extra_lyrics._strata_words(canvas, line, word_index), px)
-                        active = next(entry for entry in placed if entry[0] == word_index)
-                        flat = active[1].bounds.width()
-                        for pan in placed:
-                            for pose in poses:
-                                t = extra_lyrics._strata_fit(canvas, pose, QPointF(pan[2], pan[3]), active)
-                                self.assertGreaterEqual(extra_lyrics._mapped_width(t, *active[1:]) / flat,
-                                                        .6 - 1e-6, (pose, pan[2:]))
+    def test_the_canyon_has_depth(self):
+        # Moving the camera slides what is near further than what is far.
+        canvas = self.canvas()
+        self.show(canvas, 4)
+        stage = self.stage(canvas)
+        frame = stage._frame(canvas, 4)
+        one, _ = stage._look(frame)
+        frame.seconds += 2.2
+        two, _ = stage._look(frame)
+        def slide(ahead):
+            z = one.z + ahead
+            a, b = (view.plane(z).map(QPointF(*stage._middle(z))) for view in (one, two))
+            return a, b
+        slides = [math.hypot(b.x() - a.x(), b.y() - a.y()) for a, b in map(slide, (600, 1040, 2600))]
+        self.assertGreater(max(slides[0], slides[2]), slides[1] * 1.5)
 
-    def test_words_wear_the_pinned_colours(self):
-        c = self.controller()
-        words = self.drawn(self.canvas(c))
-        current = [word for word in words if word.colour == CURRENT]
-        self.assertEqual(len(current), 1)
-        self.assertEqual(current[0].opacity, 1)
-        at = words.index(current[0])
-        self.assertTrue(all(word.colour == c.primary for word in words if word is not current[0]))
-        self.assertAlmostEqual(max(word.opacity for word in words[:at]), .34)
-        self.assertAlmostEqual(max(word.opacity for word in words[at + 1:]), .72)
+    def test_reduced_motion_only_changes_with_the_words(self):
+        canvas = self.canvas(reduced_motion=True)
+        self.assertEqual(self.show(canvas, 3.26, 0), self.show(canvas, 3.40, 9))
+        self.assertNotEqual(self.show(canvas, 3.40, 0), self.show(canvas, 3.60, 0))
 
-    def test_wall_shows_one_line_before_and_two_after(self):
-        c = self.controller()
-        c.lyrics = Lyrics([LyricLine(4 * i, word) for i, word in
-                           enumerate(("amber", "birch", "cedar", "dune", "ember", "frost", "grove"))])
-        c.track.duration = 30
-        c.position = 13
-        canvas = self.canvas(c)
-        with patch.object(canvas, "_word_shape", wraps=canvas._word_shape) as words:
-            canvas.grab()
-        self.assertEqual({call.args[0] for call in words.call_args_list}, {"cedar", "dune", "ember", "frost"})
+    def test_only_words_are_drawn_on_the_desktop(self):
+        image = self.show(self.canvas(mode="floating", size=(900, 200), full=False), 4)
+        self.assertEqual([image.pixelColor(*at).alpha() for at in ((2, 2), (897, 197), (2, 197))], [0, 0, 0])
+        self.assertGreater(self.white(image), .01)
 
-    def test_strata_freezes_when_paused(self):
-        c = self.controller()
-        c.reduced_motion = False
-        canvas = self.canvas(c)
-        playing = self.digest(canvas)
-        c.motion_time += 1
-        self.assertNotEqual(playing, self.digest(canvas))
-        c.track.playing = False
-        paused = self.digest(canvas)
-        c.motion_time += 20
-        self.assertEqual(paused, self.digest(canvas))
+    def test_a_click_finds_the_line(self):
+        canvas = self.canvas()
+        self.show(canvas, 4)
+        self.assertEqual({line for _, line in canvas._hit_rows}, {1})
+        middle = QPointF(480, 250)
+        self.assertTrue(any(box.adjusted(-60, -60, 60, 60).contains(middle) for box, _ in canvas._hit_rows))
 
-    def test_clicks_seek_to_the_word_line(self):
-        c = self.controller()
-        c.offset = 250
-        positions = []
-        c.seek = positions.append
-        canvas = self.canvas(c)
-        words = self.drawn(canvas)
-        current = next(word for word in words if word.colour == CURRENT)
-        QTest.mouseClick(canvas, Qt.MouseButton.LeftButton, pos=self.centre(current).toPoint())
-        self.assertEqual(positions, [max(0, c.lyrics.lines[1].time - .25)])
-        past = next(word for word in words if word.opacity < .5 and canvas.rect().contains(self.centre(word).toPoint()))
-        QTest.mouseClick(canvas, Qt.MouseButton.LeftButton, pos=self.centre(past).toPoint())
-        self.assertEqual(positions[1:], [max(0, c.lyrics.lines[0].time - .25)])
+    def test_awkward_songs_and_sizes_are_drawn(self):
+        songs = ([LyricLine(0, "")], [LyricLine(0, "♪"), LyricLine(3, "...")], [LyricLine(1, "x" * 400), LyricLine(5, "ok")],
+                 [LyricLine(1, "夜の光が静かに落ちて"), LyricLine(4, "يا نور عيني")], [LyricLine(3, "a b"), LyricLine(3, "c d")])
+        for lines in songs:
+            for size in ((1, 1), (40, 20), (300, 90), (900, 500)):
+                canvas = self.canvas(lines, size=size)
+                for at in (0, 1.1, 3.05, 6, 400):
+                    self.show(canvas, at)
 
-    def test_hit_areas_sit_on_every_word_that_is_on_screen(self):
-        c = self.controller()
-        c.reduced_motion = False
-        canvas = self.canvas(c)
-        for _ in range(60):
-            c.motion_time += .1
-            words = self.drawn(canvas)
-            for word in words:
-                point = self.centre(word)
-                if canvas.rect().contains(point.toPoint()):
-                    self.assertTrue(any(rect.contains(point) for rect, _ in canvas._hit_rows), point)
-            for rect, line in canvas._hit_rows:
-                self.assertTrue(QRectF(canvas.rect()).contains(rect))
-                self.assertTrue(0 <= line < len(c.lyrics.lines))
-
-    def test_strata_survives_break_and_empty_lyrics(self):
-        timed = LyricLine(0, "Quiet light", (LyricWord("Quiet ", 1.5), LyricWord("light", 2.5)), 4)
-        for name, lines, position in (("before the first line", [LyricLine(5, "Original horizon")], 1),
-                                      ("blank line", None, 9),
-                                      ("music note slot", [timed, LyricLine(6, "Original horizon")], .5),
-                                      ("empty lyrics", [], 3)):
-            with self.subTest(name):
-                c = self.controller()
-                if lines is not None:
-                    c.lyrics = Lyrics(lines)
-                c.position = position
-                canvas = self.canvas(c)
-                canvas.grab()
-                if name != "empty lyrics":
-                    self.assertTrue(canvas._hit_rows)
-
-    def test_floating_draws_at_most_24_words_and_other_surfaces_up_to_48(self):
-        texts = ("Original horizon " * 18, ("原创文字照亮我们的天空" * 24)[:256])
-        for text in texts:
-            c = self.controller()
-            c.lyrics = Lyrics([LyricLine(0, text), LyricLine(8, text)])
-            c.position = 3
-            for surface, size, most in (("floating", (860, 220), 24), ("preview", (420, 220), 48),
-                                        ("immersive", (1000, 620), 48)):
-                with self.subTest(text=text[:8], surface=surface):
-                    canvas = self.canvas(c, surface, size)
-                    with patch.object(canvas, "_word_shape", wraps=canvas._word_shape) as words:
-                        seen = self.drawn(canvas)
-                    self.assertLessEqual(len(words.call_args_list), most)
-                    self.assertLessEqual(len(seen), most)
-                    if surface != "floating":
-                        self.assertGreater(len(words.call_args_list), 24)
-                    current = [word for word in seen if word.colour == CURRENT]
-                    self.assertEqual(len(current), 1)
-                    self.assertTrue(self.middle(size).contains(self.centre(current[0])))
-
-    def test_floating_keeps_whole_lines_when_they_fit_the_limit(self):
-        c = self.controller()
-        c.lyrics = Lyrics([LyricLine(4 * i, f"{word} {word}x") for i, word in
-                           enumerate(("amber", "birch", "cedar", "dune", "ember", "frost"))])
-        c.track.duration = 30
-        c.position = 9
-        canvas = self.canvas(c, "floating", (860, 220))
-        with patch.object(canvas, "_word_shape", wraps=canvas._word_shape) as words:
-            canvas.grab()
-        self.assertEqual(len(words.call_args_list), 8)
-
-    def test_floating_words_come_from_cached_rasters_and_repeat_paints_reuse_them(self):
-        canvas = self.canvas(self.controller(), "floating", (860, 220))
-        with patch.object(canvas, "_text", wraps=canvas._text) as direct:
-            canvas.grab()
-            cache = canvas._strata_rasters
-            keys = list(cache)
-            rasters = [entry[1].cacheKey() for entry in cache.values()]
-            self.assertTrue(keys)
-            canvas.grab()
-        self.assertEqual(direct.call_count, 0)
-        self.assertEqual(keys, list(cache))
-        self.assertEqual(rasters, [entry[1].cacheKey() for entry in cache.values()])
-        immersive = self.canvas(self.controller())
-        immersive.grab()
-        self.assertFalse(hasattr(immersive, "_strata_rasters"))
-
-    def test_floating_raster_cache_stays_within_its_bounds(self):
-        c = self.controller()
-        canvas = self.canvas(c, "floating", (860, 220))
-        for hue in range(36):
-            c.primary = QColor.fromHsl(hue * 10, 120, 180)
-            canvas.grab()
-            cache = canvas._strata_rasters
-            self.assertLessEqual(len(cache), extra_lyrics.STRATA_RASTERS)
-            self.assertLessEqual(canvas._strata_raster_pixels, extra_lyrics.STRATA_RASTER_PIXELS)
-            self.assertEqual(canvas._strata_raster_pixels, sum(entry[2] for entry in cache.values()))
-        small = self.canvas(self.controller(), "floating", (860, 220))
-        with patch.object(extra_lyrics, "STRATA_RASTERS", 5):
-            small.grab()
-        self.assertEqual(len(small._strata_rasters), 5)
-        self.assertEqual(small._strata_raster_pixels, sum(entry[2] for entry in small._strata_rasters.values()))
-
-    def test_floating_word_too_big_for_the_cache_is_drawn_directly(self):
-        canvas = self.canvas(self.controller(), "floating", (860, 220))
-        with patch.object(extra_lyrics, "STRATA_RASTER_PIXELS", 10), \
-             patch.object(canvas, "_text", wraps=canvas._text) as direct:
-            canvas.grab()
-        self.assertTrue(direct.called)
-        self.assertEqual(len(canvas._strata_rasters), 0)
-
-    def test_floating_raster_keeps_the_look_of_direct_drawing(self):
-        c = self.controller()
-        canvas = self.canvas(c, "floating", (430, 140))
-        cached = canvas.grab().toImage()
-        with patch.object(extra_lyrics, "_strata_raster",
-                          side_effect=lambda owner, p, shape, x, y, colour, opacity: owner._text(p, shape, x, y, colour, opacity)):
-            direct = canvas.grab().toImage()
-        inked = off = dark = 0
-        for y in range(cached.height()):
-            for x in range(cached.width()):
-                a, b = cached.pixelColor(x, y), direct.pixelColor(x, y)
-                if a.alpha() or b.alpha():
-                    inked += 1
-                    off += max(abs(a.alpha() - b.alpha()), abs(a.red() - b.red()),
-                               abs(a.green() - b.green()), abs(a.blue() - b.blue())) > 64
-                    dark += a.alpha() > 100 and a.lightness() < 40
-        self.assertGreater(inked, 5000)
-        self.assertLess(off / inked, .05)
-        self.assertGreater(dark, 200)
-
-    def test_strata_bounds_long_unspaced_line(self):
-        # Halo accepts at most 256 words a line, and a CJK line without spaces counts every character.
-        text = ("原创文字照亮我们的天空" * 24)[:256]
-        c = self.controller()
-        c.lyrics = Lyrics([LyricLine(0, text), LyricLine(8, text)])
-        c.position = 3
-        for size in ((230, 140), (1000, 620)):
-            with self.subTest(size=size):
-                canvas = self.canvas(c, "preview", size)
-                with patch.object(canvas, "_shape", wraps=canvas._shape) as lines, \
-                     patch.object(canvas, "_word_shape", wraps=canvas._word_shape) as words:
-                    seen = self.drawn(canvas)
-                self.assertEqual(len(lines.call_args_list), 0)
-                self.assertLessEqual(len(words.call_args_list), 48)
-                self.assertLessEqual(len(seen), 48)
-                current = [word for word in seen if word.colour == CURRENT]
-                self.assertEqual(len(current), 1)
-                self.assertTrue(canvas.rect().contains(self.centre(current[0]).toPoint()))
+    def test_the_picture_follows_the_songs_colours(self):
+        looks = []
+        for colour in ("#2f7bff", "#ff3020"):
+            image = self.show(self.canvas(halo_primary=QColor(colour), halo_secondary=QColor(colour)), 4)
+            looks.append(image.scaled(1, 1, Qt.AspectRatioMode.IgnoreAspectRatio,
+                                      Qt.TransformationMode.SmoothTransformation).pixelColor(0, 0))
+        self.assertGreater(looks[0].blue(), looks[0].red())
+        self.assertGreater(looks[1].red(), looks[1].blue())
 
 
 if __name__ == "__main__":

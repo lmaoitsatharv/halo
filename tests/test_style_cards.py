@@ -9,10 +9,11 @@ import tempfile
 import unittest
 
 import numpy as np
-from PySide6.QtCore import QBuffer, QEvent, QIODevice, QRect, QSettings
+from PySide6.QtCore import QBuffer, QEvent, QIODevice, QRect, QRectF, QSettings
 from PySide6.QtGui import QColor, QImage
 from PySide6.QtWidgets import QApplication
 
+from qt_support import ensure_system_fonts
 from halo.app import Controller
 from halo.frontend import ModeTile
 from halo.immersive import IMMERSIVE_SCENES
@@ -39,6 +40,7 @@ class StyleCardTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
+        ensure_system_fonts()
 
     def setUp(self):
         scratch = Path(__file__).resolve().parents[1] / ".cache"
@@ -66,7 +68,10 @@ class StyleCardTests(unittest.TestCase):
 
     def frame(self, tile):
         # The image has to outlive the read, since the bits are only borrowed from it.
-        image = tile.grab().toImage().copy(self.PREVIEW)
+        image = tile.grab().toImage()
+        scale = image.devicePixelRatio()       # the preview's place is in the card's own units, the image in pixels
+        image = image.copy(QRectF(self.PREVIEW.x() * scale, self.PREVIEW.y() * scale, self.PREVIEW.width() * scale,
+                                  self.PREVIEW.height() * scale).toRect())
         return bytes(image.constBits())
 
     def thumbnail(self, spec):
@@ -225,7 +230,8 @@ class RoomCardTests(StyleCardTests):
         tile = self.tile(IMMERSIVE_SCENES[0])
         tile.resize(130, tile.height())
         tile.grab()
-        self.assertEqual(tile.preview_cache.width(), 112)
+        # The picture is made in the screen's own pixels, so at 125 % scaling it is 140 of them for a card 112 wide.
+        self.assertEqual(round(tile.preview_cache.deviceIndependentSize().width()), 112)
 
     def test_a_room_card_uses_the_chosen_lyric_style(self):
         tile = self.tile(IMMERSIVE_SCENES[1])
