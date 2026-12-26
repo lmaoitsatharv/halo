@@ -32,7 +32,10 @@ AIM_SLACK = 6.         # pixels of give around the triangle, for an unsteady han
 
 @dataclass
 class MenuEntry:
-    """One row. kind is "action", "radio", "check", "toggle", "submenu" or "separator"."""
+    """One row. kind is "action", "radio", "check", "toggle", "submenu" or "separator".
+
+    A submenu that is on holds the current choice, and wears the same dot as the choice itself.
+    """
     kind: str
     text: str = ""
     icon: Optional[str] = None
@@ -53,6 +56,22 @@ class MenuEntry:
 
 def separator():
     return MenuEntry("separator")
+
+
+def grouped(choices):
+    """Rows for (group, row) pairs: a flyout for each group, in the order the groups are first met.
+
+    Rows without a group follow by themselves. With nothing to tell apart, it stays one plain list.
+    """
+    groups = {}
+    for group, row in choices:
+        groups.setdefault(group, []).append(row)
+    if len(groups) < 2:
+        return [row for rows in groups.values() for row in rows]
+    alone = groups.pop("", [])
+    return [MenuEntry("submenu", group, submenu=lambda rows=rows: rows,
+                      checked=lambda rows=rows: any(row.is_on() for row in rows))
+            for group, rows in groups.items()] + ([separator(), *alone] if alone else [])
 
 
 class RoomMenu(QWidget):
@@ -187,7 +206,7 @@ class RoomMenu(QWidget):
                 p.drawRoundedRect(rect, 6, 6)
             ink = TEXT if enabled else DISABLED
             cy = rect.center().y()
-            if entry.kind == "radio" and entry.is_on():
+            if entry.kind in ("radio", "submenu") and entry.is_on():
                 p.setPen(Qt.PenStyle.NoPen)
                 p.setBrush(ink)
                 p.drawEllipse(QPointF(rect.left() + 13, cy), 3, 3)
@@ -490,6 +509,7 @@ class MenuButton(QAbstractButton):
         self.setToolTip("Menu  ·  rooms, lyric style, background, modes")
         self.keyboard_focus = False
         self.open = False
+        self.tone = None        # Cinema dyes the key with the song, as its bar is
 
     def focusInEvent(self, event):
         self.keyboard_focus = keyboard_reason(event.reason())
@@ -521,7 +541,11 @@ class MenuButton(QAbstractButton):
         lit = self.open or self.isDown()
         hovered = self.underMouse()
         p.setPen(QPen(QColor(240, 232, 255, 90 if hovered or lit else 38), 1))
-        p.setBrush(QColor(43, 59, 54, 230) if lit else QColor(20, 30, 27, 200 if hovered else 175))
+        ground = QColor(43, 59, 54, 230) if lit else QColor(20, 30, 27, 200 if hovered else 175)
+        if self.tone is not None:
+            ground = QColor(self.tone)
+            ground.setAlpha(210 if lit else 165 if hovered else 118)
+        p.setBrush(ground)
         p.drawRoundedRect(body, 12, 12)
         p.setPen(QPen(QColor("#eef1ec"), 1.8, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
         cx, cy = body.center().x(), body.center().y()

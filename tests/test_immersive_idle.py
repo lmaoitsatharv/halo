@@ -78,7 +78,9 @@ class ImmersiveIdleTests(unittest.TestCase):
     def assert_chrome(self, visible):
         self.assertEqual(self.window.chrome_visible, visible)
         self.assertEqual(self.window._cursor_hidden, not visible)
-        self.assertEqual(self.window.canvas.cursor().shape(), Qt.CursorShape.PointingHandCursor if visible else Qt.CursorShape.BlankCursor)
+        # Over a whole window of words (Cinema) the hand shows only on a line that can be clicked.
+        shown = Qt.CursorShape.ArrowCursor if self.window.canvas.full_bleed else Qt.CursorShape.PointingHandCursor
+        self.assertEqual(self.window.canvas.cursor().shape(), shown if visible else Qt.CursorShape.BlankCursor)
         self.assertEqual(len(self.window.chrome_effects), 2)
         for effect in self.window.chrome_effects:
             self.assertEqual(effect.opacity(), 1.0 if visible else 0.0)
@@ -160,7 +162,7 @@ class ImmersiveIdleTests(unittest.TestCase):
         self.fast_idle()
         QTest.qWait(160)
         self.assert_chrome(False)
-        self.controller.set("immersive_mode", "orbit")
+        self.controller.set("immersive_mode", "vinyl")
         self.assert_chrome(True)
         QTest.qWait(70)
         self.assert_chrome(True)

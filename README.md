@@ -2,7 +2,7 @@
 
 A Windows companion for the music you play, inspired by ambient music lighting and desktop lyrics. It follows **Spotify**, a browser tab (Spotify or Apple Music on the web, YouTube, YouTube Music) or a music app. Independent software; not affiliated with Spotify, Apple, Google, Lumn or Verci.
 
-> **Version:** this guide describes **Halo 0.11.0**. Since 0.6.0 Halo has been the **Gallery wall** design; 0.4.0 and 0.5.0 used a dark glass window with a sidebar, with the same pages and settings.
+> **Version:** this guide describes **Halo 0.12.0**. Since 0.6.0 Halo has been the **Gallery wall** design; 0.4.0 and 0.5.0 used a dark glass window with a sidebar, with the same pages and settings.
 
 ## Download for Windows
 
@@ -25,7 +25,18 @@ Keep **Halo.exe**, **_internal** and **licenses** together in the extracted fold
 
 ![Halo's Listening page on the light wall, playing its original visual demo](docs/images/halo-desktop.png)
 
-## What's new in 0.11.0
+## What's new in 0.12.0
+
+- **Poster wall, a new Immersive room.** Your cover is pasted up on a street wall at night. Every song goes up over the last one, and strips tear off as it plays, showing the covers of the songs before it.
+- **Cassette, a new Immersive room.** A clear tape with your cover on its label. The reels turn, and the tape winds across from one to the other as the song goes on.
+- **Deep space, a new Immersive room.** A ringed planet made of your cover, drifting in a nebula. Its sun rises from behind it as the song goes on.
+- **Cinema** gives the whole screen to the lyrics, in every style. The player and the song's credits fade away together and come back when you move the mouse.
+- **Gallery, made again.** An exhibition made from your cover: it hangs large and lit, and you walk on to the next picture as the song goes on. It is in **Modes**.
+- **Tidier menus.** Rooms and lyric styles stand in groups, in Immersive's menu and in **Modes**. **Background** is a list now (the room's own look, the album artwork, or your image or video), and it is in the menu only where a background can be seen.
+- **Strata**'s words are brighter before they are sung, and **Code** draws its small text without coloured edges.
+- **Orbit, Runway and Refraction leave.** If you had one of these rooms selected, Halo opens Listening room. The Orbit halo light stays.
+
+## In 0.11.0
 
 - **Phone, a new lyric style.** Your song pops up on a phone a few words at a time: on a timer, a map, a payment, a card or a message. It is in **Lyrics**, after Cutout.
 - **Strata, made again.** Solid letters stand in a canyon of layered card in your song's colours. A word rises as it is sung, and the camera flies on past the letters into the canyon with every line.
@@ -89,8 +100,8 @@ Choose Liquid in **Lighting**, Code and Code colour in **Lyrics**, and Reflectio
 ## In 0.8.0
 
 - **Three new Immersive rooms.** **Flow** pours your cover into a bright, slowly turning river of colour that fills the screen; dark covers glow in the song's own colours. **Vinyl** is a turntable up close with the record's sleeve beside it: your cover turns on the label, and the tonearm moves across the record as the song plays. **Horizon** sets a sun in your song's colours over still water, lower and lower as the song goes on. Choose them from Immersive's **Room ›** menu or in **Immersive** at the top of Halo.
-- **The original rooms take the song's colours.** Listening room, Lyrics only, Cinema and Orbit are lit by the cover's vivid colours instead of pale tints, with a light that drifts slowly and swells with the music when **Music sync** or **Momentum** is on.
-- **Nothing but the song.** Immersive no longer shows small print: no timing note, no room name beside the wordmark, and no captions inside Gallery, Runway or Refraction. The title, artist and album stay.
+- **The original rooms take the song's colours.** Listening room, Lyrics only and Cinema are lit by the cover's vivid colours instead of pale tints, with a light that drifts slowly and swells with the music when **Music sync** or **Momentum** is on.
+- **Nothing but the song.** Immersive no longer shows small print: no timing note, no room name beside the wordmark, and no captions inside Gallery or Refraction. The title, artist and album stay.
 - **Backgrounds.** Flow keeps your own background (image, video or cover) under its light. Vinyl and Horizon draw a whole scene, so the menu's **Background** switch is off in those two, and a background video rests while they show.
 - **Fix.** Refraction's glass fades out instead of ending in a hard-edged rectangle.
 
@@ -117,7 +128,7 @@ Choose Liquid in **Lighting**, Code and Code colour in **Lyrics**, and Reflectio
 - **Any player.** Halo follows whatever plays through Windows' media controls: Spotify, a browser tab or a music app. If two play at once, it stays on the one it shows; when that one pauses and another plays, it switches. Video titles from browser tabs are cleaned before the lyrics search, so "Artist - Song (Official Video)" looks up the song.
 - **Mini player** (**Ctrl+Shift+M**): a small always-on-top case with the print, the song, the line being sung and a fine progress line. Only the play key shows at rest; hover or Tab in for previous and next, the times, and the keys back to Halo and to the tray. Click the print to bring Halo back. (0.7.0 adds four more styles.)
 - **Lyric share cards** (**Ctrl+Shift+S**): a 1080×1350 picture of the line being sung, the print and the label, on a light or dark wall. **Copy** or **Save PNG…**. Made on your PC; nothing is uploaded.
-- **Immersive menu.** One key at the top left of Immersive holds **Room ›**, **Lyric style ›**, **Lighting ›**, a **Background** switch, Background settings, Modes and **Return to Halo**. The room's player bar is the same handset as the main window, with Mini player and Return. **F11** goes in and back out.
+- **Immersive menu.** One key at the top left of Immersive holds **Room ›**, **Lyric style ›**, **Lighting ›**, **Background ›**, Modes and **Return to Halo**. The room's player bar is the same handset as the main window, with Mini player and Return. **F11** goes in and back out.
 - **Better word timing.** Without word timestamps, words are now placed at the song's own pace, so a line ends when the singing would rather than being stretched to the next line. On 39 hand-timed songs this cut the typical error from 272 ms to 189 ms. With **Learn word timing from playback** on, a new model that has heard real singing places words on replays: typical error 71 ms (was 128 ms), and two thirds of lines are learned on the first listen. See [Lyrics](#motion-and-lyric-styles).
 - **Starline** now draws only the line: it travels to the next star and lands exactly as that word is sung, and the star sparks there. Its speed follows the song.
 
@@ -135,7 +146,7 @@ Earlier highlights: the Modes library with live previews, smoother audio pulses,
 4. The handset holds previous, play, next and the timeline, then **Share** (**Ctrl+Shift+S**), **Mini player** (**Ctrl+Shift+M**) and **Immersive** (**F11**). **Space** plays and pauses; **Ctrl+Left** and **Ctrl+Right** skip. The mini player stays on top in the style you choose (Case, Notch, Capsule, Disc or Poster); drag it anywhere, click its cover or press **Esc** to bring Halo back, and right-click it to change its style.
 5. In **Lyrics**, turn on **Floating lyrics**, then minimize Halo or close its window to the tray. Lyrics keep advancing above your desktop with clicks passing through them. Restoring the window, or opening the mini player, hides the floating text.
    Use **Adjust…** in the **Position & size** row to choose a monitor, drag the preview, adjust horizontal/vertical position, use the nine presets, or make the words larger or smaller with **Size** (50–200%). **Preview on desktop** shows the actual placement while the settings are open. **Reset position** restores bottom-center placement on the primary display.
-6. **Immersive** (**F11**) opens the selected room inside the same window: Listening room, Lyrics only, Cinema, Orbit, Flow, Flow lyrics, Vinyl, Horizon or Reflection wallpaper. The menu key at its top left changes the room, lyric style and lighting, switches your background on or off, and returns to Halo. The header and player fade, and the cursor hides, after 1.5 seconds without cursor movement; move the mouse to reveal them. Press **Space** to play/pause and **Esc** or **F11** to return.
+6. **Immersive** (**F11**) opens the selected room inside the same window: Listening room, Lyrics only, Cinema, Flow, Flow lyrics, Poster wall, Cassette, Vinyl, Horizon, Deep space or Reflection wallpaper. The menu key at its top left changes the room, lyric style, lighting and background, and returns to Halo. The header and player fade, and the cursor hides, after 1.5 seconds without cursor movement; move the mouse to reveal them. Press **Space** to play/pause and **Esc** or **F11** to return.
 7. Right-click Halo's icon in the system tray to open Halo, Settings, Modes, the mini player (and choose its style) or immersive view, toggle the screen-edge glow, **Check for updates**, see the **Update history**, or **Quit Halo** completely.
 
 **Try the visual demo** on the Listening page previews lighting and original timed text without a player. **Back to your music** ends the demo. The demo does not play audio.
@@ -166,13 +177,13 @@ The lyric-style selector controls the main preview, floating lyrics and all imme
 
 Open **Modes** (or **Browse modes** in Immersive's menu, or **Modes** in the tray menu) to browse live previews of more lyric styles, immersive rooms and halo lights. **Add to my modes** saves a look to its usual selector; **Use mode** adds and applies it. Search, category filters, **My modes** and **Hide included** help keep your collection organised.
 
-Twelve additional designs are available in the bundled gallery:
+Ten additional designs are available in the bundled gallery:
 
 | Lyrics | Immersive rooms | Halo light |
 | --- | --- | --- |
-| **Afterimage** — words land white-hot and their ghosts stay burned in | **Gallery** — framed artwork with a travelling key-light | **Aurora** — flowing light curtains |
-| **Strata** — solid letters in a canyon of coloured card, with a camera that flies on into it at every line | **Runway** — a perspective light corridor | **Echo** — opposing waves and expanding ripples |
-| **Cascade** — words climb a rising stack, the newest large and lit on a bold block | **Refraction** — glass facets and spectral ribbons | **Meteor** — three separated comets and their trails |
+| **Afterimage** — words land white-hot and their ghosts stay burned in | **Gallery** — an exhibition made from your cover, which you walk through as the song goes on | **Aurora** — flowing light curtains |
+| **Strata** — solid letters in a canyon of coloured card, with a camera that flies on into it at every line | | **Echo** — opposing waves and expanding ripples |
+| **Cascade** — words climb a rising stack, the newest large and lit on a bold block | | **Meteor** — three separated comets and their trails |
 | **Starline** — a bright line travels to each word and lands as it is sung, where the star sparks; each verse clears for the next | | |
 | **Neon** — a line of glass tubes that strike on word by word | | |
 | **Impact** — one huge word at a time, thrown at the screen with a shockwave | | |
@@ -200,11 +211,11 @@ For different or incorrect words, use **Wrong lyrics? Choose a match…** to com
 
 ## Immersive backgrounds
 
-Open **Immersive** at the top, or **Background settings…** in Immersive's menu. Select the original **Ambient** scene, current-song **Album artwork**, a local **Image**, or a local **Video**. The menu's **Background** switch turns your background off (Halo's own light) and back on, remembering the last one. These choices apply inside Halo's immersive view; they do not change the Windows desktop wallpaper. Flow and Flow lyrics show your background in place of their own colour field, and Reflection wallpaper lays its water over it in place of the cover. Vinyl and Horizon draw a whole scene, so your background isn't shown in them and the **Background** switch is off there.
+Open **Immersive** at the top, or **Background › Background settings…** in Immersive's menu. Select the **Room's own** look, current-song **Album artwork**, a local **Image**, or a local **Video**. The menu's **Background ›** list switches between the room's own look, the album artwork and the image or video you chose last. These choices apply inside Halo's immersive view; they do not change the Windows desktop wallpaper. Flow and Flow lyrics show your background in place of their own colour field, and Reflection wallpaper lays its water over it in place of the cover. Poster wall, Vinyl, Horizon and Deep space draw a whole scene, and the lyric styles that fill the screen cover everything in Lyrics only and Cinema (all but Code in Flow lyrics and Reflection wallpaper too), so your background isn't shown there and **Background ›** leaves the menu until it can be seen again.
 
 The right-hand preview uses the actual media and rendering controls. Start with **Cinematic**, **Soft focus**, **Vivid**, **Monochrome** or **Dreamy**, then adjust blur, dimming, saturation, vignette and album-colour tint. Framing controls include fill/fit, zoom and horizontal/vertical focus. Still, drift and breathe motion have an adjustable speed.
 
-Videos loop silently. Playback can follow music or continue while the immersive view is open. Hidden views stop decoding, and Reduce motion freezes moving backgrounds. Supported video formats depend on the available decoder; an unreadable or missing file falls back to the ambient scene and shows a useful status in settings. Media files stay in their original location, so keep them available after selecting them.
+Videos loop silently. Playback can follow music or continue while the immersive view is open. Hidden views stop decoding, and Reduce motion freezes moving backgrounds. Supported video formats depend on the available decoder; an unreadable or missing file falls back to the room's own look and shows a useful status in settings. Media files stay in their original location, so keep them available after selecting them.
 
 Album backgrounds use your player's artwork by default (**Player cover**). Selecting **Online** searches MusicBrainz and Cover Art Archive for the current recording, while keeping the player's foreground cover. The player's artwork is used while a matching online image is unavailable.
 

@@ -19,7 +19,7 @@ from .filmed import fills, page_cover
 from .liquid import Tide, water_rate
 from .momentum import Momentum, momentum_rate
 from .lyric_rendering import LYRIC_STYLES, canonical_lyric_style
-from .immersive import IMMERSIVE_SCENES
+from .immersive import BACKGROUND_NAMES, IMMERSIVE_SCENES, background_hidden_by
 from .color_controls import LightControls
 from .frontend import ModeTile, ElidedLabel, action, text_label, selector
 from .backgrounds import BackgroundRenderer, BACKGROUND_PRESETS
@@ -544,19 +544,12 @@ class PreviewScreen(QWidget):
             self.cover(p, QRectF(80, 148, 270, 270))
             self.text(p, QRectF(80, 442, 280, 36), self.c.track.title if self.c.track.connected else "Your favourite record", 25, QColor("#f7f1ff"), QFont.Weight.DemiBold)
             self.lyrics(p, QRectF(392, 78, 560, 470), "studio")
-        elif scene == "orbit":
-            p.setBrush(Qt.BrushStyle.NoBrush)
-            for i in range(7):
-                p.setPen(QPen(tint(self.c.primary, 60 - 7 * i), 1.5))
-                p.drawEllipse(QPointF(278, 290), 152 + i * 16, 152 + i * 10)
-            self.cover(p, QRectF(160, 172, 236, 236), circle=True)
-            self.lyrics(p, QRectF(490, 72, 460, 480), "orbit")
         else:
-            self.lyrics(p, QRectF(40, 32, 920, 500), scene)
+            self.lyrics(p, QRectF(0, 0, 1000, 625) if scene == "cinema" else QRectF(40, 32, 920, 500), scene)
             if scene == "cinema":
                 self.cover(p, QRectF(48, 542, 46, 46))
                 self.text(p, QRectF(110, 542, 550, 26), self.c.track.title if self.c.track.connected else "Your favourite record", 17, QColor("#e8e1ef"))
-        if self.c.glow:
+        if self.c.glow and not (self.section == "scenes" and scene == "cinema"):
             paint_edge_glow(p, 1000, 625, self.proxy)
 
 
@@ -922,8 +915,7 @@ class SettingsStudio(QDialog):
         source.addSpacing(12)
         choices = QGridLayout()
         choices.setSpacing(7)
-        for index, (key, label) in enumerate((("ambient", "Ambient light"), ("artwork", "Album artwork"),
-                                             ("image", "Your image"), ("video", "Your video"))):
+        for index, (key, label) in enumerate(BACKGROUND_NAMES.items()):
             button = action(label, lambda checked=False, selected=key: self.c.set("background_source", selected), "backgroundChoice")
             button.setCheckable(True)
             button.setAccessibleName(f"Use {label.lower()} background")
@@ -955,7 +947,7 @@ class SettingsStudio(QDialog):
         source.addSpacing(10)
         source.addWidget(self.background_status)
         reset = action("Reset background", self.c.reset_background, "ghost")
-        reset.setAccessibleName("Reset background to ambient light")
+        reset.setAccessibleName("Reset background to the room's own")
         source.addSpacing(10)
         source.addWidget(reset)
         source.addSpacing(7)
@@ -1069,7 +1061,7 @@ class SettingsStudio(QDialog):
         status = getattr(c, "background_error", "")
         if not status:
             if source == "ambient":
-                status = "Soft album-colour light. No background file needed."
+                status = "Each room keeps its own look."
             elif source == "artwork":
                 status = ("Online cover matching · your player's artwork is the fallback." if c.background_art_source == "online" else
                           "Changes with the cover your player supplies.")
@@ -1082,8 +1074,15 @@ class SettingsStudio(QDialog):
                 status = self.preview.scene.background.status or "Your background is saved."
                 if status == filename:
                     status = "Video background · saved automatically." if source == "video" else "Image background · saved automatically."
+            hidden = media and background_hidden_by(c.immersive_mode, c.lyric_style, bool(c.lyrics.lines))
+            if hidden:
+                specs, chosen = ((IMMERSIVE_SCENES, c.immersive_mode) if hidden == "room" else
+                                 (LYRIC_STYLES, canonical_lyric_style(c.lyric_style)))
+                name = next(spec[1] for spec in specs if spec[0] == chosen)
+                status = (f"{name} is a picture of its own. Your background shows in other rooms." if hidden == "room" else
+                          f"{name} fills this room. Your background shows with other lyric styles.")
         self.background_status.setText(status)
-        self.background_motion_note.setText("Ambient light follows your Halo settings. Choose an image, video or artwork to shape a background." if not media else
+        self.background_motion_note.setText("Choose an image, video or artwork to shape a background." if not media else
                                            "Reduce motion is on. Camera movement is still and video holds a quiet frame." if c.reduced_motion else
                                            "Full-image framing keeps the camera still and the whole image visible. Videos can still loop silently." if not camera else
                                            "Videos loop silently. Playback stops when you leave the room or close the preview." if source == "video" else

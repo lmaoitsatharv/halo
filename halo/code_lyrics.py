@@ -384,6 +384,19 @@ def _face(size, weight=QFont.Weight.DemiBold, stretch=100):
     return face
 
 
+def _write(p, rect, align, text, face, ink):
+    """A few words drawn as shapes. Windows gives the edges of ordinary text colours of their own, which are made for text
+    that stands still; on a page that turns, and in the song's colours, they are only fringes."""
+    metrics = QFontMetricsF(face)
+    spare = rect.width() - metrics.horizontalAdvance(text)
+    left = spare if align & Qt.AlignmentFlag.AlignRight else spare / 2 if align & Qt.AlignmentFlag.AlignHCenter else 0.
+    path = QPainterPath()
+    path.addText(QPointF(rect.x() + left, rect.center().y() + (metrics.ascent() - metrics.descent()) / 2), face, text)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(ink)
+    p.drawPath(path)
+
+
 class Lettering:
     """Laid-out rows, and tiles of them drawn at the sizes the camera asks for."""
 
@@ -948,10 +961,8 @@ class _View:
             return
         size = self.unit * .7
         face = _face(max(5., size), QFont.Weight.Normal, 104)
-        p.setFont(face)
-        p.setPen(_alpha(self.look.number, .74 * opacity / soft))
-        p.drawText(QRectF(right - self.unit * 3, y, self.unit * 3, self.pitch),
-                   Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, str(row.number))
+        _write(p, QRectF(right - self.unit * 3, y, self.unit * 3, self.pitch), Qt.AlignmentFlag.AlignRight, str(row.number), face,
+               _alpha(self.look.number, .74 * opacity / soft))
 
     def _tab(self, p):
         """The file's tab, and how many people are in it."""
@@ -973,10 +984,8 @@ class _View:
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(_alpha(self.look.square, opacity))
         p.drawRoundedRect(QRectF(left + u * .28, middle - u * .19, u * .34, u * .38), u * .04, u * .04)
-        p.setFont(face)
-        p.setPen(_alpha(INK, .92 * opacity))
-        text = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
-        p.drawText(QRectF(left + u * .84, top, name + u, height), text, self.doc.name)
+        _write(p, QRectF(left + u * .84, top, name + u, height), Qt.AlignmentFlag.AlignLeft, self.doc.name, face,
+               _alpha(INK, .92 * opacity))
         x, arm = left + width - u * .48, u * .16
         p.setPen(QPen(_alpha(INK, .8 * opacity), max(1., u * .055), Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
         p.drawLine(QPointF(x - arm, middle - arm), QPointF(x + arm, middle + arm))
@@ -989,8 +998,8 @@ class _View:
         if joined > 0:
             p.setBrush(_alpha(self.look.person, opacity * joined))
             p.drawEllipse(QPointF(x + u * .24 * joined, middle), u * .16, u * .16)
-        p.setPen(_alpha(INK, .9 * opacity))
-        p.drawText(QRectF(x + u * (.34 + .24 * joined), top, u * 6, height), text, "2 here" if joined > .5 else "1 here")
+        _write(p, QRectF(x + u * (.34 + .24 * joined), top, u * 6, height), Qt.AlignmentFlag.AlignLeft,
+               "2 here" if joined > .5 else "1 here", face, _alpha(INK, .9 * opacity))
 
     # The people typing
 
@@ -1033,9 +1042,7 @@ class _View:
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(self.look.person)
             p.drawRoundedRect(tag, u * .05, u * .05)
-            p.setFont(face)
-            p.setPen(QColor("#2a2733"))
-            p.drawText(tag, Qt.AlignmentFlag.AlignCenter, "you")
+            _write(p, tag, Qt.AlignmentFlag.AlignHCenter, "you", face, QColor("#2a2733"))
             return
         block = QRectF(x + u * .05, middle - u * .56, u * .46, u * 1.12)
         bright = mix(self.look.main, QColor("#ffffff"), .1)

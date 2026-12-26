@@ -16,29 +16,39 @@ from PySide6.QtCore import QPointF, QRect, QRectF, Qt
 from PySide6.QtGui import (QColor, QConicalGradient, QFont, QImage, QLinearGradient, QPainter,
                           QPainterPath, QPen, QPixmap, QRadialGradient)
 
+from .deep_space import paint_space, space_layout
+from .cassette import layout as cassette_layout, paint_cassette
+from .mode_catalog import Mode
+from .poster_wall import layout as poster_layout, paint_poster_wall
 from .room_light import (CoverField, _artwork_image, colour, mix, paint_grain, progress, swell, vivid)
 from .water import paint_water
 
 
 ROOM_SCENES = (
-    ("flow", "Flow", "Your cover melts into a slow river of colour that fills the screen and swells with the music."),
-    ("flow_lyrics", "Flow lyrics", "Just the words, on Flow's river of colour poured from your cover."),
-    ("vinyl", "Vinyl", "A turntable up close with its sleeve beside it: your cover turns on the label and the tonearm follows the song."),
-    ("horizon", "Horizon", "A sun in your song's colours sets over still water as the song plays."),
-    ("water", "Reflection wallpaper", "Your cover under slow, moving water, or your own image or video when Background is on."),
+    Mode("flow", "Flow", "Your cover melts into a slow river of colour that fills the screen and swells with the music.", "Listening room"),
+    Mode("flow_lyrics", "Flow lyrics", "Just the words, on Flow's river of colour poured from your cover.", "Lyrics only"),
+    Mode("poster_wall", "Poster wall", "Your cover pasted up on a street wall at night. Every new song goes up over the last, and strips tear off as it plays.", "Listening room"),
+    Mode("cassette", "Cassette", "A see-through tape with your cover on its label: the reels turn, and the tape winds across as the song plays.", "Listening room"),
+    Mode("vinyl", "Vinyl", "A turntable up close with its sleeve beside it: your cover turns on the label and the tonearm follows the song.", "Scenes"),
+    Mode("horizon", "Horizon", "A sun in your song's colours sets over still water as the song plays.", "Scenes"),
+    Mode("deep_space", "Deep space", "You drift past a ringed planet made of your cover, and its sun rises as the song goes on.", "Scenes"),
+    Mode("water", "Reflection wallpaper", "Your cover under slow, moving water, or your own image or video.", "Lyrics only"),
 )
 
 ROOM_CAPTIONS = {
     "flow": "POURED FROM THE COVER",
     "flow_lyrics": "JUST THE WORDS, IN COLOUR",
+    "poster_wall": "PASTED OVER THE LAST ONE",
+    "cassette": "WOUND TO THE SONG",
     "vinyl": "ON THE TURNTABLE",
     "horizon": "TILL THE SUN GOES DOWN",
+    "deep_space": "TILL THE SUN COMES UP",
     "water": "THE COVER, UNDER WATER",
 }
 
 RPM = 8  # A slow, calm turn (one every 7.5 s); a real 33⅓ looked hurried on screen.
 # Rooms that are whole scenes, so your own Background (image, video or cover) does not show in them.
-OWN_BACKDROP = frozenset({"vinyl", "horizon"})
+OWN_BACKDROP = frozenset({"vinyl", "horizon", "deep_space", "poster_wall"})
 # Rooms that show your Background through something of their own, so they are handed it instead of painted over it.
 THROUGH_BACKDROP = frozenset({"water"})
 
@@ -183,7 +193,10 @@ def _horizon_layout(w, h):
     }
 
 
-LAYOUTS = {"flow": _flow_layout, "flow_lyrics": _flow_lyrics_layout, "vinyl": _vinyl_layout, "horizon": _horizon_layout,
+LAYOUTS = {"cassette": lambda w, h: cassette_layout(w, h, *_body(w, h)[:3]),
+           "flow": _flow_layout, "flow_lyrics": _flow_lyrics_layout, "vinyl": _vinyl_layout, "horizon": _horizon_layout,
+           "poster_wall": poster_layout,
+           "deep_space": lambda w, h: space_layout(w, h, *_body(w, h)[:3]),
            "water": _water_layout}
 
 
@@ -764,7 +777,8 @@ def _horizon(p, w, h, c, phase, layout, backdrop=False):
     paint_grain(p, room)
 
 
-PAINTERS = {"flow": _flow, "flow_lyrics": _flow, "vinyl": _vinyl, "horizon": _horizon, "water": paint_water}
+PAINTERS = {"cassette": paint_cassette, "flow": _flow, "flow_lyrics": _flow, "vinyl": _vinyl, "horizon": _horizon, "deep_space": paint_space, "poster_wall": paint_poster_wall,
+            "water": paint_water}
 
 
 def paint_room(p, w, h, controller, scene, phase, backdrop=False):

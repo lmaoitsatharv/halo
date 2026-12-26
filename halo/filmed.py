@@ -5,14 +5,15 @@ does, and is a framed panel everywhere else. On the desktop only its words are d
 in film.py; every style has a module of its own with a Stage in it.
 """
 from .code_lyrics import CODE, CODE_COLOUR
+from .mode_catalog import Mode
 
 
 FILMED_LYRIC_STYLES = (
-    ("lyric_marker", "Marker", "Your song on a printed page, filmed up close while a marker runs over every word."),
-    ("lyric_departures", "Departures", "A station board that clatters into each line, flap by flap, as it is sung."),
-    ("lyric_titles", "Opening titles", "The first minute of a film: wide lettering, light through haze, a new shot for every line."),
-    ("lyric_cutout", "Cutout", "Stop-motion paper: words cut from magazines, laid over pieces of your cover."),
-    ("lyric_phone", "Phone", "Your song pops up on a phone: a timer, a map, a payment, a message, a few words at a time."),
+    Mode("lyric_marker", "Marker", "Your song on a printed page, filmed up close while a marker runs over every word.", "Edits"),
+    Mode("lyric_departures", "Departures", "A station board that clatters into each line, flap by flap, as it is sung.", "Edits"),
+    Mode("lyric_titles", "Opening titles", "The first minute of a film: wide lettering, light through haze, a new shot for every line.", "Edits"),
+    Mode("lyric_cutout", "Cutout", "Stop-motion paper: words cut from magazines, laid over pieces of your cover.", "Edits"),
+    Mode("lyric_phone", "Phone", "Your song pops up on a phone: a timer, a map, a payment, a message, a few words at a time.", "Edits"),
 )
 # Filmed too, but added from the library: extra_lyrics.py names them.
 FILMED_EXTRAS = ("lyric_afterimage", "lyric_strata")
@@ -23,8 +24,8 @@ PAGE_COVER = {"flow_lyrics": .8, "water": .88}
 
 
 def fills(style, scene, words_only=False):
-    """Whether these lyrics are a page of their own there: in a room with nothing else in it."""
-    return (style in FILMED or style in (CODE, CODE_COLOUR)) and (scene == "lyrics" or words_only)
+    """Whether these lyrics are a page of their own there: in a room with nothing else in it, and in Cinema."""
+    return (style in FILMED or style in (CODE, CODE_COLOUR)) and (scene in ("lyrics", "cinema") or words_only)
 
 
 def page_cover(style, scene):

@@ -494,6 +494,7 @@ class HandsetButton(_Hover):
         super().__init__(controller)
         self.kind = kind
         self.hint = hint
+        self.light = None       # the song's light on clear glass (Cinema's slim bar), not on the dark handset
         size = 54 if kind == "play" else 42
         self.setFixedSize(size, size + 4)
         if callback is not None:
@@ -526,7 +527,7 @@ class HandsetButton(_Hover):
             if not down and self.isEnabled():
                 paint_shadow(p, body, size / 2, 7, .55, 3, QColor("#060b09"))
             # The play key carries the song's light, so the handset belongs to this song too.
-            light = song_light(self.c)
+            light = song_light(self.c) if self.light is None else self.light
             top = mix(mix(light, WHITE, .5), WHITE, h * .25)
             bottom = mix(mix(light, WHITE, .14), WHITE, h * .2)
             if down:
@@ -544,6 +545,11 @@ class HandsetButton(_Hover):
                 p.setBrush(Qt.BrushStyle.NoBrush)
                 p.drawArc(body.adjusted(2, 2, -2, -2), 35 * 16, 110 * 16)
             ink = QColor(HANDSET) if self.isEnabled() else QColor("#7d8a85")
+        elif self.light is not None:
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(tint(WHITE, 52 if down else 18 + 30 * h))
+            p.drawEllipse(body)
+            ink = tint(WHITE, 238 if self.isEnabled() else 90)
         else:
             fill = mix(HANDSET_RAISED, QColor("#3a4c46"), h)
             if down:

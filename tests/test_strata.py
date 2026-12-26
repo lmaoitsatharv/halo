@@ -11,7 +11,7 @@ from PySide6.QtWidgets import QApplication
 
 from halo.lettering import block, cut, outline, spaces
 from halo.lyric_rendering import WordTimeline
-from halo.film import Script
+from halo.film import INK, Script, luminance
 from halo.models import LyricLine, Lyrics
 from halo.strata_lyrics import FACE, RISE, rise, travel
 from halo.widgets import LyricCanvas
@@ -146,6 +146,18 @@ class StrataTests(FilmedCase):
         levels = [self.white(self.show(canvas, at, 0)) for at in (2.7, 3.8, 4.8, 5.8)]
         self.assertLess(levels[0], .002)
         self.assertTrue(all(b > a + .01 for a, b in zip(levels, levels[1:])), levels)
+
+    def test_words_still_to_come_can_be_read_and_sung_ones_lead(self):
+        contrast = lambda a, b: (luminance(a) + .05) / (luminance(b) + .05)
+        for main, other in (("#2f5bff", "#6a3bff"), ("#f4e9a0", "#f4e9a0"), ("#808080", "#606060"), ("#d02020", "#401010"),
+                            ("#20d060", "#f0e020"), ("#0000ff", "#0000ff")):
+            canvas = self.canvas(halo_primary=QColor(main), halo_secondary=QColor(other))
+            self.show(canvas, 4)
+            stage = self.stage(canvas)
+            shade = stage._shades(stage._frame(canvas, 4))
+            card = max((shade(1 + i / 20) for i in range(60)), key=luminance)      # the brightest there is behind them
+            self.assertGreater(contrast(stage._waiting, card), 1.9, main)
+            self.assertGreater(contrast(INK, stage._waiting), 2, main)
 
     def test_the_canyon_has_depth(self):
         # Moving the camera slides what is near further than what is far.

@@ -34,6 +34,7 @@ QLabel { background: transparent; }
 QLabel#libraryEyebrow { color: #55625e; font-size: 10px; font-weight: 600; letter-spacing: 2px; }
 QLabel#libraryTitle { color: #1c2a26; font-size: 30px; font-weight: 600; letter-spacing: -1px; }
 QLabel#librarySubtitle { color: #55625e; font-size: 13px; }
+QLabel#libraryGroup { color: #1c2a26; font-size: 17px; font-weight: 600; }
 QLabel#libraryCount { color: #55625e; font-size: 12px; }
 QLabel#libraryDetailTitle { color: #1c2a26; font-size: 25px; font-weight: 600; letter-spacing: -0.5px; }
 QLabel#libraryDescription { color: #3e4c47; font-size: 13px; }
@@ -440,33 +441,8 @@ class ModePreview(QWidget):
             _text(p, QRectF(72, 425, 290, 38), c.track.title, 27, QColor("#eee8fa"), QFont.Weight.DemiBold)
             _text(p, QRectF(72, 468, 290, 26), c.track.artist, 16, QColor("#9e9ab0"))
             self._lyrics(p, QRectF(382, 96, 566, 428), "studio", "left")
-        elif scene == "orbit":
-            p.setBrush(Qt.BrushStyle.NoBrush)
-            for i in range(7):
-                radius = 150 + i * 15
-                p.setPen(QPen(_alpha(c.primary, .17 - i * .018), 1.2))
-                p.drawEllipse(QPointF(260, 280), radius, radius)
-            for i in range(3):
-                radius = 165 + i * 15
-                angle = phase * (.08 + i * .025) + i * 2.1
-                p.setPen(Qt.PenStyle.NoPen)
-                p.setBrush(_alpha(c.primary, .65 - i * .12))
-                p.drawEllipse(QPointF(260 + math.cos(angle) * radius, 280 + math.sin(angle) * radius), 2.8, 2.8)
-            self._cover(p, QRectF(145, 165, 230, 230))
-            _text(p, QRectF(125, 440, 280, 36), c.track.title, 23, QColor("#eae4f5"), align=Qt.AlignmentFlag.AlignCenter)
-            self._lyrics(p, QRectF(472, 86, 478, 440), "orbit", "left")
         elif scene == "cinema":
-            beam = QLinearGradient(0, 0, 0, 550)
-            beam.setColorAt(0, _alpha(c.primary, .12))
-            beam.setColorAt(1, _alpha(c.primary, 0))
-            shape = QPainterPath()
-            shape.moveTo(390, 0)
-            shape.lineTo(610, 0)
-            shape.lineTo(910, 510)
-            shape.lineTo(90, 510)
-            shape.closeSubpath()
-            p.fillPath(shape, beam)
-            self._lyrics(p, QRectF(40, 68, 920, 410), "cinema")
+            self._lyrics(p, QRectF(0, 0, 1000, 625), "cinema")
             self._cover(p, QRectF(45, 520, 45, 45))
             _text(p, QRectF(104, 522, 350, 26), c.track.title, 16, QColor("#d8d1e7"))
         else:
@@ -747,7 +723,11 @@ class ModeLibrary(QDialog):
         self.clock = _PreviewClock()
         self.category = "all"
         priority = {"lyrics": 0, "scenes": 1, "halo": 2}
-        self.specs = tuple(sorted(all_modes(), key=lambda spec: (spec.included, priority[spec.kind])))
+        # The groups of the Immersive menu, in its order; what is new to you comes first in each.
+        order = list(dict.fromkeys((spec.kind, spec.group) for spec in all_modes()))
+        self.specs = tuple(sorted(all_modes(), key=lambda spec: (
+            priority[spec.kind], not spec.group, order.index((spec.kind, spec.group)), spec.included)))
+        self.group_labels = {}
         self.selected = self.specs[0]
         self.filtered_specs = []
         self.cards = {}
@@ -962,7 +942,7 @@ class ModeLibrary(QDialog):
         matches = [spec for spec in self.specs
                    if (self.category == "all" or self.category == spec.kind
                        or self.category == "mine" and self.c.has_mode(spec.kind, spec.key))
-                   and (not query or query in (spec.title + " " + spec.description + " " + MODE_TITLES[spec.kind]).casefold())]
+                   and (not query or query in " ".join((spec.title, spec.description, MODE_TITLES[spec.kind], spec.group)).casefold())]
         hide = self.hiding_owned()
         self.filtered_specs = [spec for spec in matches if not (hide and self.c.has_mode(spec.kind, spec.key))]
         hidden = len(matches) - len(self.filtered_specs)
@@ -988,6 +968,21 @@ class ModeLibrary(QDialog):
         if not keep_selected:
             self.scroll.verticalScrollBar().setValue(0)
 
+    def _group_label(self, spec):
+        """The heading over this mode's group, or None where the page holds nothing to tell apart."""
+        grouped = any(other.group for other in self.specs if other.kind == spec.kind)
+        group = spec.group or ("More" if grouped else "")
+        if self.category in ("all", "mine"):
+            text = MODE_TITLES[spec.kind] + (" · " + group if group else "")
+        else:
+            text = group
+        if not text:
+            return None
+        if text not in self.group_labels:
+            self.group_labels[text] = _label(text, "libraryGroup")
+            self.group_labels[text].setParent(self.grid_widget)
+        return self.group_labels[text]
+
     def reflow(self):
         width = max(1, self.scroll.viewport().width())
         columns = 2 if width >= 420 else 1
@@ -997,10 +992,22 @@ class ModeLibrary(QDialog):
                 item.widget().hide()
         for column in range(3):
             self.grid.setColumnStretch(column, 0)
-        for i, spec in enumerate(self.filtered_specs):
+        row, column, heading = 0, 0, None
+        for spec in self.filtered_specs:
+            label = self._group_label(spec)
+            if label is not heading:
+                row, column, heading = row + (column > 0), 0, label
+                if label is not None:
+                    label.setContentsMargins(4, 14 if row else 0, 0, 0)
+                    self.grid.addWidget(label, row, 0, 1, columns)
+                    label.show()
+                    row += 1
             card = self.cards[spec.identity]
-            self.grid.addWidget(card, i // columns, i % columns)
+            self.grid.addWidget(card, row, column)
             card.show()
+            column += 1
+            if column == columns:
+                row, column = row + 1, 0
         for column in range(columns):
             self.grid.setColumnStretch(column, 1)
         self._columns = columns
@@ -1070,7 +1077,8 @@ class ModeLibrary(QDialog):
     def add_selected(self):
         spec = self.selected
         if self.c.add_mode(spec.kind, spec.key):
-            self.status_label.setText(f"{spec.title} added. Find it in your {MODE_TITLES[spec.kind].lower()} modes.")
+            self.status_label.setText(f"{spec.title} added. Find it in your {MODE_TITLES[spec.kind].lower()} modes"
+                                      + (f", under {spec.group}." if spec.group else "."))
         self.sync_state()
 
     def use_selected(self):

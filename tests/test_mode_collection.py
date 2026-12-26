@@ -56,13 +56,13 @@ class ModeCollectionTests(unittest.TestCase):
         self.windows.append(window)
         return window
 
-    def test_catalogue_contains_twelve_optional_modes_across_three_categories(self):
+    def test_catalogue_contains_ten_optional_modes_across_three_categories(self):
         modes = all_modes()
         self.assertEqual(len({spec.identity for spec in modes}), len(modes))
-        self.assertEqual(len([spec for spec in modes if not spec.included]), 12)
+        self.assertEqual(len([spec for spec in modes if not spec.included]), 10)
         for kind in MODE_FIELDS:
             self.assertEqual(len([spec for spec in modes if spec.kind == kind and not spec.included]),
-                             6 if kind == "lyrics" else 3)
+                             {"lyrics": 6, "scenes": 1, "halo": 3}[kind])
 
     def test_default_selectors_keep_the_familiar_included_modes(self):
         c = self.controller()
@@ -94,7 +94,7 @@ class ModeCollectionTests(unittest.TestCase):
 
     def test_chosen_collection_and_active_extras_survive_reload(self):
         c = self.controller()
-        choices = {"lyric_style": "lyric_afterimage", "immersive_mode": "scene_refraction", "halo_mode": "meteor"}
+        choices = {"lyric_style": "lyric_afterimage", "immersive_mode": "scene_gallery", "halo_mode": "meteor"}
         for field, key in choices.items():
             c.set(field, key)
         c.settings.sync()
@@ -124,6 +124,35 @@ class ModeCollectionTests(unittest.TestCase):
         c = self.controller()
         self.assertFalse(c.add_mode("lyrics", "scene_gallery"))
         self.assertFalse(c.remove_mode("lyrics", "ship_visual"))
+
+    def test_the_orbit_room_gives_way_to_listening_room_and_the_light_stays(self):
+        settings = QSettings(self.path, QSettings.Format.IniFormat)
+        settings.setValue("immersive_mode", "orbit")
+        settings.setValue("halo_mode", "orbit")
+        settings.setValue("added_modes", json.dumps({"scenes": ["orbit", "scene_gallery"]}))
+        settings.sync()
+        c = self.controller()
+        self.assertEqual(c.immersive_mode, "studio")
+        self.assertEqual(c.settings.value("immersive_mode"), "studio")
+        self.assertEqual(c.added_modes["scenes"], ["scene_gallery"])
+        self.assertFalse(c.add_mode("scenes", "orbit"))
+        self.assertIsNone(find_mode("scenes", "orbit"))
+        self.assertEqual(c.halo_mode, "orbit")
+        self.assertIsNotNone(find_mode("halo", "orbit"))
+
+    def test_the_runway_and_refraction_rooms_give_way_to_listening_room(self):
+        for gone in ("scene_runway", "scene_refraction"):
+            with self.subTest(room=gone):
+                settings = QSettings(self.path, QSettings.Format.IniFormat)
+                settings.setValue("immersive_mode", gone)
+                settings.setValue("added_modes", json.dumps({"scenes": ["scene_gallery", gone]}))
+                settings.sync()
+                c = self.controller()
+                self.assertEqual(c.immersive_mode, "studio")
+                self.assertEqual(c.settings.value("immersive_mode"), "studio")
+                self.assertEqual(c.added_modes["scenes"], ["scene_gallery"])
+                self.assertFalse(c.add_mode("scenes", gone))
+                self.assertIsNone(find_mode("scenes", gone))
 
     def test_styles_halo_no_longer_has_give_way_to_fisheye(self):
         for gone in ("visual", "lyric_monument", "lyric_marquee"):

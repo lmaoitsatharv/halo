@@ -68,15 +68,17 @@ def luminance(pixels):
 
 
 class RoomCatalogueTests(unittest.TestCase):
-    def test_the_new_rooms_are_included_after_the_original_four(self):
-        self.assertEqual(ROOMS, ["flow", "flow_lyrics", "vinyl", "horizon", "water"])
+    def test_the_new_rooms_are_included_after_the_original_three(self):
+        self.assertEqual(ROOMS, ["flow", "flow_lyrics", "poster_wall", "cassette", "vinyl", "horizon", "deep_space", "water"])
         self.assertEqual(BASE_MODE_KEYS["scenes"],
-                         ("studio", "lyrics", "cinema", "orbit", "flow", "flow_lyrics", "vinyl", "horizon", "water"))
+                         ("studio", "lyrics", "cinema", "flow", "flow_lyrics", "poster_wall", "cassette", "vinyl", "horizon", "deep_space",
+                          "water"))
         self.assertEqual([key for key, _, _ in IMMERSIVE_SCENES],
-                         ["studio", "lyrics", "cinema", "orbit", *ROOMS, *(key for key, _, _ in EXTRA_SCENES)])
+                         ["studio", "lyrics", "cinema", *ROOMS, *(key for key, _, _ in EXTRA_SCENES)])
         for key in ROOMS:
             self.assertIn(key, SCENE_CAPTIONS)
         self.assertIn("horizon", COMPACT_CREDITS)
+        self.assertIn("deep_space", COMPACT_CREDITS)
 
 
 class RoomLayoutTests(unittest.TestCase):
@@ -190,7 +192,7 @@ class RoomPaintingTests(unittest.TestCase):
 
     def test_rooms_use_the_actual_cover_and_ignore_a_broken_one(self):
         art = original_art()
-        for scene in ("flow", "flow_lyrics", "vinyl", "water"):
+        for scene in ("flow", "flow_lyrics", "poster_wall", "cassette", "vinyl", "water"):
             with self.subTest(scene=scene):
                 none = digest(render(scene, controller(reduced=True)))
                 self.assertNotEqual(none, digest(render(scene, controller(reduced=True, artwork=art))))
@@ -228,17 +230,6 @@ class RoomPaintingTests(unittest.TestCase):
         y = round(horizon - radius * 1.2)
         self.assertGreater(QColor(early.pixel(500, y)).lightness(), QColor(late.pixel(500, y)).lightness() + 20)
 
-    def test_refraction_glass_fades_out_instead_of_ending_in_a_hard_rectangle(self):
-        image = render("scene_refraction", controller(artwork=original_art()))
-        image = image.convertToFormat(QImage.Format.Format_RGB888)
-        rows = np.frombuffer(bytes(image.constBits()), np.uint8).reshape(625, image.bytesPerLine())
-        light = rows[:, :3000].reshape(625, 1000, 3).astype(float).sum(axis=2)
-        # The old clip ended at x = 560 and y = 515 with an average step of about 9 to 11 here.
-        left = max(abs((light[120:500, x + 1] - light[120:500, x]).mean()) for x in range(556, 564))
-        bottom = max(abs((light[y + 1, 600:980] - light[y, 600:980]).mean()) for y in range(511, 519))
-        self.assertLess(left, 2.)
-        self.assertLess(bottom, 2.)
-
     def test_flow_keeps_your_own_background_and_whole_scene_rooms_cover_it(self):
         c = controller(artwork=original_art(), reduced=True)
         def over_red(scene, backdrop):
@@ -253,7 +244,7 @@ class RoomPaintingTests(unittest.TestCase):
                 kept = over_red(scene, True)
                 self.assertGreater(kept.red(), kept.green() + 40)
                 self.assertNotEqual(over_red(scene, False).rgb(), kept.rgb())
-        for scene in ("vinyl", "horizon"):
+        for scene in ("vinyl", "horizon", "deep_space"):
             with self.subTest(scene=scene):
                 self.assertEqual(over_red(scene, True).rgb(), over_red(scene, False).rgb())
 
@@ -453,7 +444,7 @@ class ImmersiveRoomTests(unittest.TestCase):
                     self.window._arrange()
                     layout = extra_scene_layout(scene, width, height)
                     self.assertEqual(self.window.canvas.geometry(), layout["canvas"])
-                    self.assertEqual(self.window.cover.isVisible(), scene not in ("vinyl", "flow_lyrics", "water"))
+                    self.assertEqual(self.window.cover.isVisible(), scene not in ("cassette", "vinyl", "poster_wall", "flow_lyrics", "water"))
                     for label in (self.window.title, self.window.artist, self.window.album):
                         self.assertEqual(label.isVisible(), scene not in ("flow_lyrics", "water"))
                     self.assertLess(self.window.canvas.geometry().bottom(), self.window.player.geometry().top())
@@ -476,26 +467,36 @@ class ImmersiveRoomTests(unittest.TestCase):
                                   self.window.now_label, self.window.words_label):
                         self.assertFalse(label.isVisible(), label.text())
 
-    def test_original_rooms_drop_their_captions(self):
-        for scene in ("studio", "orbit"):
-            with self.subTest(scene=scene):
-                self.c.set("immersive_mode", scene)
-                self.window.resize(1280, 800)
-                self.window._arrange()
-                self.assertFalse(self.window.now_label.isVisible())
-                self.assertFalse(self.window.words_label.isVisible())
-                self.assertTrue(self.window.cover.isVisible())
+    def test_listening_room_drops_its_captions(self):
+        self.c.set("immersive_mode", "studio")
+        self.window.resize(1280, 800)
+        self.window._arrange()
+        self.assertFalse(self.window.now_label.isVisible())
+        self.assertFalse(self.window.words_label.isVisible())
+        self.assertTrue(self.window.cover.isVisible())
 
-    def test_background_switch_is_off_limits_in_whole_scene_rooms(self):
-        self.c.background_source = "image"
-        for scene, allowed in (("studio", True), ("flow", True), ("flow_lyrics", True), ("vinyl", False), ("horizon", False),
-                               ("water", True)):
-            with self.subTest(scene=scene):
-                self.c.set("immersive_mode", scene)
-                entry = next(item for item in self.window.menu_entries() if item.text == "Background")
-                self.assertEqual(entry.enabled(), allowed)
-                if not allowed:
-                    self.assertFalse(self.window.media_background._active)
+    def test_the_menu_offers_a_background_exactly_where_one_can_be_seen(self):
+        self.c.reduced_motion = True        # still pictures, and pages of lyrics that are there at once
+        self.window.resize(480, 300)
+        def picture():
+            self.window.grab()
+            image = self.window.grab().toImage().convertToFormat(QImage.Format.Format_RGB32)
+            return np.frombuffer(image.constBits(), np.uint8).reshape(image.height(), image.width(), 4)[..., :3].astype(int)
+        for scene, _, _ in IMMERSIVE_SCENES:
+            for style in ("ship_visual", "lyric_code", "lyric_marker"):
+                with self.subTest(scene=scene, style=style):
+                    self.c.set("immersive_mode", scene)
+                    self.c.set("lyric_style", style)
+                    frames = []
+                    for source in ("ambient", "artwork"):
+                        self.c.background_source = source
+                        self.window.changed()
+                        frames.append(picture())
+                    seen = (np.abs(frames[1] - frames[0]).max(axis=2) > 6).mean() > .02
+                    offered = any(item.text == "Background" for item in self.window.menu_entries())
+                    self.assertEqual(offered, bool(seen))
+                    if not offered:
+                        self.assertFalse(self.window.media_background._active)
 
     def test_reflection_wallpaper_takes_your_own_background_through_the_window(self):
         def red_and_green():

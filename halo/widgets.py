@@ -79,15 +79,16 @@ FLOW_LEAD = .08
 
 
 class _WhiterWords:
-    """The controller for a room of strong colour: the same song, with its words nearly white.
+    """The controller for a room of strong colour: the same song, with its words nearer white.
 
-    Words in the song's own tint disappear into water of that same colour.
+    Words in the song's own tint disappear into water of that same colour, and dim ones into Cinema's light or
+    among the posters of a wall.
     """
-    ROOMS, AMOUNT = frozenset({"water"}), .75
+    ROOMS = {"water": .75, "cinema": .35, "poster_wall": .5}
 
-    def __init__(self, controller):
+    def __init__(self, controller, room="water"):
         self._controller = controller
-        self.primary, self.secondary = (mix(QColor(tone), QColor("#ffffff"), self.AMOUNT)
+        self.primary, self.secondary = (mix(QColor(tone), QColor("#ffffff"), self.ROOMS[room])
                                         for tone in (controller.primary, controller.secondary))
 
     def __getattr__(self, name):
@@ -351,7 +352,7 @@ class LyricCanvas(QWidget):
         """This moment of the lyrics, drawn on any painter whose origin is the canvas's own corner."""
         controller = self.controller
         if self.scene_mode in _WhiterWords.ROOMS and self.mode != "floating":
-            self.controller = _WhiterWords(controller)
+            self.controller = _WhiterWords(controller, self.scene_mode)
         try:
             self._paint_words(p)
         finally:
@@ -441,7 +442,7 @@ class LyricCanvas(QWidget):
         if self.mode == "floating":
             scale = self.text_scale()
             return min(48 * scale, max(20 * scale, w / 15))
-        giant = self.scene_mode in {"lyrics", "flow_lyrics", "water", "cinema", "orbit", "scene_runway", "horizon"}
+        giant = self.scene_mode in {"lyrics", "flow_lyrics", "water", "cinema", "horizon"}
         return min(110 if giant else 76, max(25, min(w / (9 if giant else 11), h / 7)))
 
     def _line_emblem(self, p, kind, x, y, radius, focus, opacity, phase):
@@ -490,7 +491,7 @@ class LyricCanvas(QWidget):
         gutter = radius * 4.5
         width = max(1, w - margin * 2 - gutter)
         spacing = max(42, min(h * .30, size * 2.75))
-        alignment = "center" if self.scene_mode in {"lyrics", "flow_lyrics", "water", "cinema", "orbit"} else self.alignment
+        alignment = "center" if self.scene_mode in {"lyrics", "flow_lyrics", "water", "cinema"} else self.alignment
         for i in range(max(0, index - 3), min(len(c.lyrics.lines), index + 4)):
             text = c.lyrics.lines[i].text
             if not text.strip():

@@ -217,11 +217,11 @@ class RoomCardTests(StyleCardTests):
         self.assertGreater(words.position, 24)
 
     def test_a_card_shows_its_own_style_not_the_chosen_one(self):
-        orbit = next(spec for spec in IMMERSIVE_SCENES if spec[0] == "orbit")
+        room = next(spec for spec in IMMERSIVE_SCENES if spec[0] == "horizon")
         self.c.immersive_mode = "studio"
-        before = self.thumbnail(orbit)
+        before = self.thumbnail(room)
         self.c.immersive_mode = "cinema"
-        self.assertEqual(self.thumbnail(orbit), before)
+        self.assertEqual(self.thumbnail(room), before)
 
     def test_a_room_card_shows_the_whole_room(self):
         self.assertGreater(self.tile(IMMERSIVE_SCENES[0]).height(), 140)

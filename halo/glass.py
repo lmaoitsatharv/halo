@@ -230,6 +230,7 @@ class GlassPanel(QFrame):
     def __init__(self, parent=None, radius=22, variant="normal"):
         super().__init__(parent)
         self.radius, self.variant = radius, variant
+        self.tone = None        # a dark colour of the song's: the handset becomes clear glass, dyed with it
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, False)
 
     def body_rect(self):
@@ -241,6 +242,11 @@ class GlassPanel(QFrame):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         rect = self.body_rect()
+        if self.variant == "player" and self.tone is not None:
+            p.setPen(QPen(tint(WHITE, 34), 1))
+            p.setBrush(tint(self.tone, 118))
+            p.drawRoundedRect(rect, self.radius, self.radius)
+            return
         if self.variant == "player":
             paint_shadow(p, rect, self.radius, 12, .34, 5)
             fill = QLinearGradient(rect.topLeft(), rect.bottomLeft())

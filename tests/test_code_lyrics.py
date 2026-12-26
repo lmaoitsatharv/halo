@@ -600,7 +600,7 @@ class RoomTests(unittest.TestCase):
         return window
 
     def test_rooms_of_words_are_filled_and_others_keep_a_panel(self):
-        for room in ("lyrics", "flow_lyrics"):
+        for room in ("lyrics", "cinema", "flow_lyrics"):
             window = self.room(room)
             self.assertTrue(window.canvas.full_bleed, room)
             self.assertEqual(window.canvas.geometry(), window.rect())
@@ -608,7 +608,7 @@ class RoomTests(unittest.TestCase):
             order = window.children()
             self.assertLess(order.index(window.canvas), order.index(window.header))
             self.assertLess(order.index(window.canvas), order.index(window.player))
-        for room in ("studio", "cinema", "orbit"):
+        for room in ("studio",):
             window = self.room(room)
             self.assertFalse(window.canvas.full_bleed, room)
             self.assertNotEqual(window.canvas.geometry(), window.rect())

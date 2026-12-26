@@ -95,10 +95,10 @@ class ModeLibraryTests(unittest.TestCase):
         track, lyrics = c.track, c.lyrics
         original = (c.position, c.offset, c.generation, c.lyric_style, c.immersive_mode, c.halo_mode)
         self.open()
-        self.library.search.setText("Runway")
+        self.library.search.setText("Gallery")
         self.app.processEvents()
-        self.assertEqual([spec.title for spec in self.library.filtered_specs], ["Runway"])
-        self.assertEqual(self.library.selected.title, "Runway")
+        self.assertEqual([spec.title for spec in self.library.filtered_specs], ["Gallery"])
+        self.assertEqual(self.library.selected.title, "Gallery")
         self.assertIsNot(self.library.selected_preview.proxy.track, track)
         self.assertIsNot(self.library.selected_preview.proxy.lyrics, lyrics)
         self.library.selected_preview.grab()
@@ -246,7 +246,7 @@ class ModeLibraryTests(unittest.TestCase):
     def test_compact_selected_preview_keeps_the_real_scene_aspect_ratio(self):
         self.open()
         preview = self.library.selected_preview
-        preview.set_spec(find_mode("scenes", "orbit"), animate=False)
+        preview.set_spec(find_mode("scenes", "studio"), animate=False)
         preview.setFixedSize(400, 120)
         transforms = []
         with patch.object(preview, "_scene", side_effect=lambda painter: transforms.append(painter.transform())):
@@ -349,7 +349,7 @@ class ModeLibraryTests(unittest.TestCase):
     def test_immersive_and_light_preview_metadata_uses_the_current_song(self):
         self.open()
         from halo import mode_library
-        for identity in (("scenes", "studio"), ("scenes", "scene_refraction"), ("halo", "aurora")):
+        for identity in (("scenes", "studio"), ("scenes", "scene_gallery"), ("halo", "aurora")):
             self.library.select_mode(find_mode(*identity), animate=False)
             with patch.object(mode_library, "_text", wraps=mode_library._text) as text:
                 self.library.selected_preview.grab()

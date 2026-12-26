@@ -42,6 +42,7 @@ from .immersive import Immersive, IMMERSIVE_SCENES
 from .glow import HALO_MODES
 from .lens import shutdown_lens
 from .glow_field_gpu import shutdown_field_renderer
+from .deep_space import shutdown_space_renderer
 from .water import shutdown_water_renderer
 from .lyric_rendering import LYRIC_STYLES, LYRIC_STYLE_ALIASES, canonical_lyric_style
 from .mode_catalog import MODE_FIELDS, all_modes, find_mode, read_collection
@@ -179,6 +180,9 @@ class Controller(QObject):
         if saved_style != self.lyric_style:
             settings.setValue("lyric_style", self.lyric_style)
         self.immersive_mode = self.choice("immersive_mode", IMMERSIVE_SCENES, "studio")
+        if settings.value("immersive_mode", "studio", type=str) != self.immersive_mode:
+            # A room Halo no longer has, such as Orbit: whoever used it gets Listening room.
+            settings.setValue("immersive_mode", self.immersive_mode)
         self.added_modes = read_collection(settings.value("added_modes", "{}", type=str))
         recovered_mode = False
         for kind, field in MODE_FIELDS.items():
@@ -799,6 +803,7 @@ class Controller(QObject):
         shutdown_lens()
         shutdown_field_renderer()
         shutdown_water_renderer()
+        shutdown_space_renderer()
 
 
 class LyricChoiceDialog(QDialog):

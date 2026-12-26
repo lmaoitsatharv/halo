@@ -307,6 +307,7 @@ class CatalogueTests(unittest.TestCase):
     def test_they_fill_rooms_of_words_and_replace_the_room(self):
         for style in FILMED:
             self.assertTrue(fills(style, "lyrics"))
+            self.assertTrue(fills(style, "cinema"))
             self.assertTrue(fills(style, "water", True))
             self.assertFalse(fills(style, "studio"))
             self.assertEqual(page_cover(style, "flow_lyrics"), 1.)

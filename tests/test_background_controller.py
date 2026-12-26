@@ -122,7 +122,8 @@ class BackgroundControllerTests(unittest.TestCase):
             saved = c.immersive_mode
             window.immersive.open_menu()
             menu = window.immersive.menu
-            menu.activate([entry.text for entry in menu.entries].index("Background settings…"))
+            menu.activate([entry.text for entry in menu.entries].index("Background"))
+            menu.child.activate([entry.text for entry in menu.child.entries].index("Background settings…"))
             self.app.processEvents()
             self.assertEqual(window.settings_dialog.section, "scenes")
             self.assertEqual(c.immersive_mode, saved)

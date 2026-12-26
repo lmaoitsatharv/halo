@@ -9,20 +9,21 @@ from PySide6.QtGui import QColor
 
 from .code_lyrics import CODE, CODE_COLOUR, paint_code
 from .filmed import FILMED, FILMED_LYRIC_STYLES, paint_filmed
+from .mode_catalog import Mode
 
 
 EXTRA_LYRIC_STYLES = (
-    ("lyric_afterimage", "Afterimage", "Words thrown at you white-hot, and their ghosts that stay burned in your eyes."),
-    ("lyric_strata", "Strata", "Solid letters in a canyon of coloured card, and a camera that flies on into it with every line."),
-    ("lyric_cascade", "Cascade", "Words climb a rising stack, the newest large and lit on a bold block."),
-    ("lyric_starline", "Starline", "Each word lands as a star, and a bright thread draws the verse into a map."),
-    ("lyric_neon", "Neon", "A line of unlit glass tubes that strike on word by word in the album's colour."),
-    ("lyric_impact", "Impact", "One huge word at a time, thrown at the screen with a shockwave and a colour split."),
+    Mode("lyric_afterimage", "Afterimage", "Words thrown at you white-hot, and their ghosts that stay burned in your eyes.", "Edits"),
+    Mode("lyric_strata", "Strata", "Solid letters in a canyon of coloured card, and a camera that flies on into it with every line.", "Edits"),
+    Mode("lyric_cascade", "Cascade", "Words climb a rising stack, the newest large and lit on a bold block.", "Word by word"),
+    Mode("lyric_starline", "Starline", "Each word lands as a star, and a bright thread draws the verse into a map.", "Word by word"),
+    Mode("lyric_neon", "Neon", "A line of unlit glass tubes that strike on word by word in the album's colour.", "Whole lines"),
+    Mode("lyric_impact", "Impact", "One huge word at a time, thrown at the screen with a shockwave and a colour split.", "Word by word"),
 )
 # Painted through this module like the optional ones, but part of every collection.
 INCLUDED_LYRIC_STYLES = (
-    (CODE, "Code", "The song typed live into a code editor in orange and white, with a camera chasing the cursor."),
-    (CODE_COLOUR, "Code colour", "Code in your song's own colours, changing with every song like the rest of Halo."),
+    Mode(CODE, "Code", "The song typed live into a code editor in orange and white, with a camera chasing the cursor.", "Edits"),
+    Mode(CODE_COLOUR, "Code colour", "Code in your song's own colours, changing with every song like the rest of Halo.", "Edits"),
 ) + FILMED_LYRIC_STYLES
 
 

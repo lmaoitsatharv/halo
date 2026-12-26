@@ -83,7 +83,7 @@ class RoomMenuTests(unittest.TestCase):
     def test_the_menu_drops_down_under_the_key_with_every_room_control(self):
         menu = self.open()
         self.assertEqual([entry.text for entry in menu.entries if entry.kind != "separator"],
-                         ["Room", "Lyric style", "Lighting", "Background", "Background settings…", "Browse modes",
+                         ["Room", "Lyric style", "Lighting", "Background", "Browse modes",
                           "Return to Halo"])
         key_bottom = self.room.menu_button.mapToGlobal(QPoint(0, self.room.menu_button.height())).y()
         panel_top = menu.mapToGlobal(menu.panel().topLeft().toPoint()).y()
@@ -107,9 +107,13 @@ class RoomMenuTests(unittest.TestCase):
         self.assertIsNotNone(flyout)
         self.assertTrue(flyout.isVisible())
         self.assertGreater(flyout.x(), menu.x())
-        current = [entry.text for entry in flyout.entries if entry.is_on()]
-        self.assertEqual(current, [self.room.scene_select.currentText()])
-        flyout.activate(self.row(flyout, "Cinema"))
+        # The second box holds the groups; the dot leads to the current room in the third.
+        self.assertEqual([entry.text for entry in flyout.entries if entry.is_on()], ["Listening room"])
+        flyout._hover_at(dict(flyout.rows())[self.row(flyout, "Listening room")].center().toPoint())
+        rooms = flyout.child
+        self.assertTrue(rooms.isVisible())
+        self.assertEqual([entry.text for entry in rooms.entries if entry.is_on()], [self.room.scene_select.currentText()])
+        rooms.activate(self.row(rooms, "Cinema"))
         self.assertEqual(self.c.immersive_mode, "cinema")
         self.assertFalse(self.room.menu_open())
 
@@ -154,29 +158,55 @@ class RoomMenuTests(unittest.TestCase):
         QTest.keyClick(menu, Qt.Key.Key_Up)
         QTest.keyClick(menu, Qt.Key.Key_Right)
         flyout = menu.child
-        target = flyout.entries[1].text
         QTest.keyClick(flyout, Qt.Key.Key_Down)
+        self.assertEqual(flyout.entries[flyout.hover].text, "Lyrics only")
+        QTest.keyClick(flyout, Qt.Key.Key_Right)
+        rooms = flyout.child
+        self.assertEqual(rooms.hover, 0)
+        # Left goes back one box, Return opens the third one too.
+        QTest.keyClick(rooms, Qt.Key.Key_Left)
+        self.assertIsNone(flyout.child)
+        self.assertTrue(flyout.isVisible())
         QTest.keyClick(flyout, Qt.Key.Key_Return)
+        rooms = flyout.child
+        QTest.keyClick(rooms, Qt.Key.Key_Down)
+        target = rooms.entries[1].text
+        QTest.keyClick(rooms, Qt.Key.Key_Return)
         self.assertEqual(self.room.scene_select.currentText(), target)
         self.assertFalse(self.room.menu_open())
 
-    def test_the_background_switch_stays_open_and_remembers_your_background(self):
-        self.c.set("background_source", "artwork")
+    def backgrounds(self):
+        """The Background flyout as {name: chosen}, or None when the menu has no such row."""
+        entry = next((entry for entry in self.room.menu_entries() if entry.text == "Background"), None)
+        return None if entry is None else {choice.text: choice.is_on() for choice in entry.submenu() if choice.kind == "radio"}
+
+    def test_the_background_flyout_names_what_is_behind_the_words(self):
         menu = self.open()
         index = self.row(menu, "Background")
-        self.assertTrue(menu.entries[index].is_on())
-        QTest.mouseClick(menu, Qt.MouseButton.LeftButton, pos=dict(menu.rows())[index].center().toPoint())
-        self.assertTrue(self.room.menu_open())
-        self.assertEqual(self.c.background_source, "ambient")
-        self.assertEqual(self.c.settings.value("background_last_source"), "artwork")
-        self.assertFalse(menu.entries[index].is_on())
+        self.assertEqual(menu.entries[index].detail(), "Room's own")
+        self.assertEqual(self.backgrounds(), {"Room's own": True, "Album artwork": False})
         menu.activate(index)
+        menu.child.activate(self.row(menu.child, "Album artwork"))
+        self.assertFalse(self.room.menu_open())
         self.assertEqual(self.c.background_source, "artwork")
-        # An image with no file chosen falls back to the album artwork rather than an empty room.
+        self.assertEqual(self.backgrounds(), {"Room's own": False, "Album artwork": True})
+
+    def test_your_own_file_is_offered_while_it_is_there_whatever_is_chosen(self):
+        picture, clip = Path(self.temp.name) / "mine.png", Path(self.temp.name) / "mine.MP4"
+        self.room.grab().save(str(picture))
+        clip.write_bytes(b"clip")
+        # Saved by an earlier Halo with its switch off: the file is still offered.
         self.c.settings.setValue("background_last_source", "image")
-        self.c.set("background_source", "ambient")
-        menu.activate(index)
-        self.assertEqual(self.c.background_source, "artwork")
+        self.c.set("background_path", str(picture))
+        self.assertEqual(self.backgrounds(), {"Room's own": True, "Album artwork": False, "Your image": False})
+        self.c.set("background_source", "image")
+        self.assertTrue(self.backgrounds()["Your image"])
+        self.c.set("background_path", str(clip))
+        self.assertEqual(self.backgrounds(), {"Room's own": True, "Album artwork": False, "Your video": False})
+        self.c.set("background_path", str(picture))
+        picture.unlink()
+        self.assertEqual(self.backgrounds(), {"Room's own": True, "Album artwork": False})
+        self.assertEqual(self.c.background_source, "image")
 
     def keys(self):
         return sorted((widget for widget in self.room.player.findChildren(QAbstractButton) if widget.isVisible()),

@@ -1,11 +1,12 @@
 """Four spacious listening scenes sharing a single lyric surface and transport."""
 import math
+from pathlib import Path
 
 import time
 
 from PySide6.QtCore import Qt, Signal, QEvent, QTimer, QRect, QRectF, QPoint, QPointF, QPropertyAnimation
 from PySide6.QtGui import (QColor, QFont, QFontMetrics, QPainter, QPen, QPixmap,
-                          QRadialGradient, QLinearGradient, QPainterPath, QShortcut,
+                          QRadialGradient, QLinearGradient, QShortcut,
                           QKeySequence)
 from PySide6.QtWidgets import (QWidget, QLabel, QPushButton, QFrame, QSlider,
                               QComboBox, QHBoxLayout, QGraphicsOpacityEffect,
@@ -13,26 +14,39 @@ from PySide6.QtWidgets import (QWidget, QLabel, QPushButton, QFrame, QSlider,
 
 from .widgets import Artwork, LyricCanvas, tint
 from .code_lyrics import paint_editor_ground
+from .film import duet, rich
 from .filmed import fills, page_cover
 from .glow import HALO_MODES, paint_edge_glow
 from .taskbar import allow_taskbar_reveal
-from .backgrounds import BackgroundRenderer
+from .backgrounds import BackgroundRenderer, VIDEO_EXTENSIONS
 from .lyric_rendering import LYRIC_STYLES, canonical_lyric_style
-from .mode_catalog import available_specs
+from .mode_catalog import Mode, available_specs, mode_group
 from .glass import GlassPanel, GlassSlider, SeekSlider
 from .gallery import HandsetButton, mix, song_light
 from .scene_extras import COMPACT_CREDITS, EXTRA_SCENES, SCENE_CAPTIONS, extra_scene_layout, paint_extra_scene
+from .poster_wall import heard
 from .scene_rooms import OWN_BACKDROP, ROOM_SCENES, paint_backdrop
-from .room_menu import RoomMenu, MenuButton, MenuEntry, separator
+from .room_menu import RoomMenu, MenuButton, MenuEntry, grouped, separator
 from .room_light import mix as blend, swell, vivid
 
 
 IMMERSIVE_SCENES = (
-    ("studio", "Listening room", "Album art and words, in a quiet room of colour."),
-    ("lyrics", "Lyrics only", "Just the words. Move your mouse to reveal the controls."),
-    ("cinema", "Cinema", "A wide stage of light, with the words at its centre."),
-    ("orbit", "Orbit", "A record suspended inside slow, luminous orbits."),
+    Mode("studio", "Listening room", "Album art and words, in a quiet room of colour.", "Listening room"),
+    Mode("lyrics", "Lyrics only", "Just the words. Move your mouse to reveal the controls.", "Lyrics only"),
+    Mode("cinema", "Cinema", "The lyrics fill the whole screen, and everything else fades away.", "Listening room"),
 ) + ROOM_SCENES + EXTRA_SCENES
+# What can lie behind the words. "ambient" is whatever the room paints by itself, which is seldom plain light.
+BACKGROUND_NAMES = {"ambient": "Room's own", "artwork": "Album artwork", "image": "Your image", "video": "Your video"}
+
+
+def background_hidden_by(scene, style, words=True):
+    """What leaves no trace of your background there: the "room", a whole scene of its own; the "lyrics", a page
+    over all of it (words: the song has some); or None where it shows."""
+    if scene in OWN_BACKDROP:
+        return "room"
+    layout = extra_scene_layout(scene, 1000, 625) or {}
+    page = words and fills(canonical_lyric_style(style), scene, layout.get("words_only", False))
+    return "lyrics" if page and page_cover(canonical_lyric_style(style), scene) >= 1 else None
 
 
 SCENE_STYLE = """
@@ -56,6 +70,13 @@ QSlider::groove:horizontal { height: 3px; background: rgba(242, 244, 239, 46); b
 QSlider::sub-page:horizontal { background: #b7e4ad; border-radius: 1px; }
 QSlider::handle:horizontal { width: 9px; margin: -4px 0; border-radius: 4px; background: #d3f1cb; }
 """
+
+
+# Cinema's keys and bar are slimmer than the handset of the other rooms.
+SLIM_BAR, SLIM_PLAY, SLIM_KEY = 66, 46, 36
+# How dark the top and the foot are while the controls show (at the edge, on the way, further in), and how far in.
+SHADE = ((0, .62), (.45, .34), (1, 0.)), 150., 210.
+CINEMA_SHADE = ((0, .72), (.4, .6), (.7, .24), (1, 0.)), 118., 210.
 
 
 def _label(parent, text, name):
@@ -130,11 +151,8 @@ class Immersive(QWidget):
         self.left_column = QWidget(self)
         self.cover = Artwork(controller, 280)
         self.cover.setParent(self)
-        shadow = QGraphicsDropShadowEffect(self.cover)
-        shadow.setBlurRadius(52)
-        shadow.setOffset(0, 14)
-        shadow.setColor(QColor(0, 0, 0, 165))
-        self.cover.setGraphicsEffect(shadow)
+        self.credit_effects = []
+        self._shade_cover()
         self.title = _label(self, "", "roomSong")
         self.song = self.title
         self.title.setWordWrap(True)
@@ -159,7 +177,8 @@ class Immersive(QWidget):
         # and on the right the mini player and the way back out (where the main window has the way in).
         self.player = GlassPanel(self, radius=26, variant="player")
         self.player.setObjectName("roomPlayer")
-        player_layout = QHBoxLayout(self.player)
+        self.player_layout = player_layout = QHBoxLayout(self.player)
+        self._slim = self._paged = False
         player_layout.setContentsMargins(16, 8, 16, 14)
         player_layout.setSpacing(10)
         self.previous = HandsetButton("previous", lambda: self._transport("previous"), controller, "Ctrl+Left")
@@ -197,6 +216,7 @@ class Immersive(QWidget):
             animation.setDuration(320)
             self.chrome_effects.append(effect)
             self.chrome_animations.append(animation)
+        self.chrome_effects[1].opacityChanged.connect(self._credits_follow)
         self.chrome_visible = True
         self._last_mouse_position = None
         self._pointer_pressed = False
@@ -278,22 +298,31 @@ class Immersive(QWidget):
 
     # --- the room menu ----------------------------------------------------------------
 
-    def background_on(self):
-        return getattr(self.controller, "background_source", "ambient") != "ambient"
-
-    def toggle_background(self):
-        """Switch between your background (artwork, image or video) and Halo's own ambient light."""
+    def background_shows(self):
+        """Whether a background of yours can be seen in this room, with these lyrics."""
         c = self.controller
-        settings = getattr(c, "settings", None)
-        if self.background_on():
-            if settings is not None:
-                settings.setValue("background_last_source", c.background_source)
-            c.set("background_source", "ambient")
-            return
-        last = settings.value("background_last_source", "artwork", type=str) if settings is not None else "artwork"
-        if last not in ("artwork", "image", "video") or (last in ("image", "video") and not getattr(c, "background_path", "")):
-            last = "artwork"
-        c.set("background_source", last)
+        return background_hidden_by(self.scene, getattr(c, "lyric_style", "ship"), bool(c.lyrics.lines)) is None
+
+    def _own_file(self):
+        """"image" or "video" for the file you chose, while it is still there."""
+        path = getattr(self.controller, "background_path", "")
+        if not path or not Path(path).is_file():
+            return None
+        return "video" if Path(path).suffix.lower() in VIDEO_EXTENSIONS else "image"
+
+    def background_choice(self):
+        source = getattr(self.controller, "background_source", "ambient")
+        # Without its file, an image or a video leaves the room as it is.
+        return source if source == "artwork" or source == self._own_file() else "ambient"
+
+    def _background_choices(self):
+        own = self._own_file()
+        return [MenuEntry("radio", BACKGROUND_NAMES[key],
+                          run=lambda key=key: self.controller.set("background_source", key),
+                          checked=lambda key=key: self.background_choice() == key)
+                for key in ("ambient", "artwork", own) if key] + [
+            separator(),
+            MenuEntry("action", "Background settings…", run=self._open_background)]
 
     def _choices(self, combo, setting):
         def current():
@@ -301,14 +330,15 @@ class Immersive(QWidget):
             return canonical_lyric_style(value or "ship") if setting == "lyric_style" else value
 
         def build():
-            entries = []
+            choices = []
             for index in range(combo.count()):
                 key = combo.itemData(index)
-                entries.append(MenuEntry("radio", combo.itemText(index),
-                                         run=lambda key=key: self.controller.set(setting, key),
-                                         checked=lambda key=key: current() == key,
-                                         tip=str(combo.itemData(index, Qt.ItemDataRole.ToolTipRole) or "")))
-            return entries
+                row = MenuEntry("radio", combo.itemText(index),
+                                run=lambda key=key: self.controller.set(setting, key),
+                                checked=lambda key=key: current() == key,
+                                tip=str(combo.itemData(index, Qt.ItemDataRole.ToolTipRole) or ""))
+                choices.append((mode_group(setting, key), row))
+            return grouped(choices)
         return build
 
     def lighting_on(self):
@@ -328,27 +358,30 @@ class Immersive(QWidget):
         entries = [MenuEntry("toggle", "Screen-edge light", run=self.toggle_lighting, checked=self.lighting_on,
                              tip="The light around the edges of your screen"),
                    separator()]
+        choices = []
         for spec in available_specs(self.controller, "halo_mode", HALO_MODES):
             key = spec[0]
-            entries.append(MenuEntry("radio", spec[1],
-                                     run=lambda key=key: self.controller.set("halo_mode", key),
-                                     checked=lambda key=key: getattr(self.controller, "halo_mode", None) == key,
-                                     tip=spec[2] if len(spec) > 2 else ""))
-        return entries
+            choices.append((mode_group("halo_mode", key),
+                            MenuEntry("radio", spec[1],
+                                      run=lambda key=key: self.controller.set("halo_mode", key),
+                                      checked=lambda key=key: getattr(self.controller, "halo_mode", None) == key,
+                                      tip=spec[2] if len(spec) > 2 else "")))
+        return entries + grouped(choices)
 
     def menu_entries(self):
+        # Background is there only where one can be seen: a control that changes nothing has no place in the menu.
+        background = [MenuEntry("submenu", "Background", "image", submenu=self._background_choices,
+                                detail=lambda: BACKGROUND_NAMES[self.background_choice()])]
         return [
             MenuEntry("submenu", "Room", "listening", submenu=self._choices(self.scene_select, "immersive_mode"),
                       detail=lambda: self.scene_select.currentText()),
             MenuEntry("submenu", "Lyric style", "lyrics", submenu=self._choices(self.style_select, "lyric_style"),
                       detail=lambda: self.style_select.currentText()),
-            MenuEntry("submenu", "Lighting", "halo", submenu=self._lighting_choices, detail=self._lighting_name),
+            # The same goes for the light round the edge, which Cinema leaves out.
+            *(() if self.scene == "cinema" else (
+                MenuEntry("submenu", "Lighting", "halo", submenu=self._lighting_choices, detail=self._lighting_name),)),
             separator(),
-            MenuEntry("toggle", "Background", "image", run=self.toggle_background, checked=self.background_on,
-                      tip=("This room draws its whole scene, so your background is not shown here"
-                           if self.scene in OWN_BACKDROP else "Your background, or Halo's own light"),
-                      enabled=lambda: self.scene not in OWN_BACKDROP),
-            MenuEntry("action", "Background settings…", "settings", run=self._open_background),
+            *(background if self.background_shows() else ()),
             MenuEntry("action", "Browse modes", "modes", run=self.modesRequested.emit),
             separator(),
             MenuEntry("action", "Return to Halo", "back", run=self.leave, shortcut="Esc"),
@@ -383,15 +416,16 @@ class Immersive(QWidget):
 
     def _sync_background(self):
         host = self.window()
-        # A video background rests while a whole-scene room (Vinyl, Horizon) hides it.
+        # A video background rests while the room or a page of lyrics hides it.
         self.media_background.sync(self.controller, active=(
             self.isVisible() and host.isActiveWindow() and not host.isMinimized()
-            and self.scene not in OWN_BACKDROP))
+            and self.background_shows()))
         self.background_status = self.media_background.status or ""
         self.update()
 
     def changed(self, *_):
         c = self.controller
+        heard(c.track)          # Poster wall shows the songs before this one where it is torn
         scene = getattr(c, "immersive_mode", "studio")
         scene = scene if scene in {item[0] for item in IMMERSIVE_SCENES} else "studio"
         scene_changed = self.scene != scene
@@ -407,7 +441,7 @@ class Immersive(QWidget):
             if index >= 0:
                 combo.setCurrentIndex(index)
             combo.blockSignals(False)
-        self.scene_caption.setText({"studio": "THE LISTENING ROOM", "lyrics": "JUST THE WORDS", "cinema": "WIDE OPEN SOUND", "orbit": "IN YOUR OWN ORBIT", **SCENE_CAPTIONS}[scene])
+        self.scene_caption.setText({"studio": "THE LISTENING ROOM", "lyrics": "JUST THE WORDS", "cinema": "WIDE OPEN SOUND", **SCENE_CAPTIONS}[scene])
         self.title.setText(c.track.title)
         self.artist.setText(c.track.artist)
         self.album.setText(c.track.album or "Sound in colour")
@@ -434,18 +468,73 @@ class Immersive(QWidget):
 
     refresh = changed
 
+    # --- Cinema: the picture takes the screen, and everything else comes and goes together ---
+
+    def _shade_cover(self):
+        shadow = QGraphicsDropShadowEffect(self.cover)
+        shadow.setBlurRadius(52)
+        shadow.setOffset(0, 14)
+        shadow.setColor(QColor(0, 0, 0, 165))
+        self.cover.setGraphicsEffect(shadow)
+
+    def _dress(self, cinema):
+        """A slim bar of clear glass, and credits that fade with it, in Cinema; the usual handset elsewhere."""
+        if cinema == self._slim:
+            return
+        self._slim = cinema
+        credits = (self.cover, self.title, self.artist, self.album)
+        if cinema:
+            for widget in credits:
+                effect = QGraphicsOpacityEffect(widget)
+                effect.setOpacity(self.chrome_effects[1].opacity())
+                widget.setGraphicsEffect(effect)
+                self.credit_effects.append(effect)
+        else:
+            self.credit_effects = []
+            for widget in credits:
+                widget.setGraphicsEffect(None)
+            self._shade_cover()
+        for key in (self.previous, self.play, self.next, self.mini_button, self.leave_button):
+            size = (SLIM_PLAY if cinema else 54) if key is self.play else (SLIM_KEY if cinema else 42)
+            key.setFixedSize(size, size + 4)
+            key.light = None
+        self.player_layout.setContentsMargins(*((16, 4, 16, 10) if cinema else (16, 8, 16, 14)))
+        self.player.tone = self.menu_button.tone = None
+        for label in (self.elapsed, self.total):
+            label.setStyleSheet(f"font-size: 12px; color: {'#e9e9ee' if cinema else '#aab7b1'}; background: transparent;")
+        self._tint_bar()
+
+    def _tint_bar(self):
+        """The bar, its keys and the menu key take the song's colour in Cinema, and glide with it."""
+        if not self._slim:
+            return
+        light = duet(self.controller)[0]
+        ground = rich(light, .012)
+        if ground == self.player.tone and light == self.play.light:
+            return
+        self.player.tone = self.menu_button.tone = ground
+        for key in (self.previous, self.play, self.next, self.mini_button, self.leave_button):
+            key.light = light
+        self.player.update()
+        self.menu_button.update()
+
+    def _credits_follow(self, opacity):
+        for effect in self.credit_effects:
+            effect.setOpacity(opacity)
+
     def fit_title(self):
         height = max(1, self.title.height())
         width = max(1, self.title.width())
         text = self.controller.track.title
         if self.scene in COMPACT_CREDITS:
+            pixels = 16 if self.scene == "cinema" else 14
             face = QFont("Segoe UI")
-            face.setPixelSize(14)
+            face.setPixelSize(pixels)
             face.setWeight(QFont.Weight.DemiBold)
-            self.title.setStyleSheet("font-size: 14px;")
+            self.title.setStyleSheet(f"font-size: {pixels}px;")
             self.title.setText(QFontMetrics(face).elidedText(text, Qt.TextElideMode.ElideRight, width))
             return
-        maximum = 34 if self.scene == "studio" else 26 if self.scene == "orbit" else 22
+        maximum = 34 if self.scene == "studio" else 22
         for size in range(maximum, 15, -1):
             candidate = QFont("Segoe UI")
             candidate.setPixelSize(size)
@@ -474,6 +563,7 @@ class Immersive(QWidget):
         w, h = self.width(), self.height()
         margin = max(28, min(64, w // 25))
         compact = h < 720
+        self._dress(self.scene == "cinema")
         self.header.setGeometry(margin, 19 if compact else 27, w - 2 * margin, 44)
         # The room's name is in the menu; no small caption beside the wordmark.
         self.scene_caption.setVisible(False)
@@ -493,8 +583,9 @@ class Immersive(QWidget):
         self.artist.setStyleSheet("font-size: 11px; color: #9da9a5;" if compact_credits else "")
         self.album.setStyleSheet("font-size: 10px;" if compact_credits else "")
         shadow = self.cover.graphicsEffect()
-        shadow.setBlurRadius(18 if compact_credits else 52)
-        shadow.setOffset(0, 3 if compact_credits else 14)
+        if isinstance(shadow, QGraphicsDropShadowEffect):
+            shadow.setBlurRadius(18 if compact_credits else 52)
+            shadow.setOffset(0, 3 if compact_credits else 14)
         if extra_layout is not None:
             if not lyrics_only:
                 self.cover.setFixedSize(extra_layout["cover"].size())
@@ -530,57 +621,53 @@ class Immersive(QWidget):
             self.canvas.setGeometry(lyric_x, top + 40, lyric_width, body_height - 72)
             self.lyrics_status.setGeometry(lyric_x + 24, bottom - 22, lyric_width - 48, 20)
         elif self.scene == "cinema":
-            # Preserve the lyric stage; keep credits discreet in the lower corner.
-            lyric_width = min(1250, w - 2 * margin)
-            self.canvas.setGeometry((w - lyric_width) // 2, top - 6, lyric_width, max(180, body_height - 106))
-            size = 44 if compact else 48
+            # The words have the whole window. The credits and the bar share one row at its foot, clear of them.
+            size = 48 if compact else 52
             corner_margin = 28 if compact else 36
             rail_width = min(300 if compact else 340, w - 2 * corner_margin)
+            beside = corner_margin + max(200, min(rail_width, w // 5)) + 24
+            row_width = min(940, w - 2 * beside)
+            row_x = (w - row_width) // 2
+            if row_width < 520:
+                # Too narrow to stand in the middle: the bar takes what the credits leave.
+                row_x, row_width = beside, w - beside - corner_margin
+            one_row = row_width >= 460
+            if one_row:
+                rail_width = min(rail_width, row_x - corner_margin - 24)
             x = corner_margin
             y = h - corner_margin - size
             self.cover.setFixedSize(size, size)
             self.cover.move(x, y)
             text_x, text_width = x + size + 12, rail_width - size - 12
-            self.title.setGeometry(text_x, y, text_width, 18)
-            self.artist.setGeometry(text_x, y + 18, text_width, 14)
-            self.album.setGeometry(text_x, y + 32, text_width, 12)
-            # The player can fade in above the credits without covering them.
-            self.player.move(self.player.x(), min(self.player.y(), y - self.player.height() - 18))
+            foot = y + size
+            self.title.setGeometry(text_x, foot - 51, text_width, 21)
+            self.artist.setGeometry(text_x, foot - 31, text_width, 16)
+            self.album.setGeometry(text_x, foot - 15, text_width, 15)
+            self.artist.setStyleSheet("font-size: 13px; color: #dedee6;")
+            self.album.setStyleSheet("font-size: 12px; color: #b9b9c4;")
+            if one_row:
+                # Its glass, a little above the middle of the panel, is level with the cover.
+                self.player.setGeometry(row_x, y + size // 2 - SLIM_BAR // 2 + 3, row_width, SLIM_BAR)
+            else:
+                self.player.setGeometry(self.player.x(), y - SLIM_BAR - 12, footer_width, SLIM_BAR)
             self.now_label.hide()
             self.words_label.hide()
             self.lyrics_status.hide()
-        else:
-            orbit_width = int(w * .43)
-            size = max(132, min(270, int(body_height * .49), int(orbit_width * .57)))
-            center_x = margin + orbit_width // 2 - 12
-            center_y = top + int(body_height * .4)
-            self.cover.setFixedSize(size, size)
-            self.cover.move(center_x - size // 2, center_y - size // 2)
-            self.now_label.setGeometry(margin, top + 8, orbit_width - 24, 20)
-            self.now_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            self.title.setGeometry(margin + 8, top + int(body_height * .72), orbit_width - 40, 66)
-            self.artist.setGeometry(margin + 8, self.title.geometry().bottom() + 3, orbit_width - 40, 26)
-            self.album.setGeometry(margin + 8, self.artist.geometry().bottom() + 2, orbit_width - 40, 22)
-            for label in (self.title, self.artist, self.album):
-                label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            lyric_x = margin + orbit_width + 8
-            lyric_width = w - lyric_x - margin
-            self.words_label.setGeometry(lyric_x + 24, top + 12, lyric_width - 48, 20)
-            self.canvas.setGeometry(lyric_x, top + 38, lyric_width, body_height - 64)
-            self.lyrics_status.setGeometry(lyric_x + 24, bottom - 20, lyric_width - 48, 20)
         # Code and the filmed styles are pages of their own: with nothing else in the room they take the whole window,
         # under the controls.
+        # In Cinema every style does, over the room's own light where it brings no picture.
         style = canonical_lyric_style(getattr(self.controller, "lyric_style", "ship"))
-        self.canvas.set_full_bleed(fills(style, self.scene, lyrics_only))
-        self.canvas.in_room = self.canvas.full_bleed and self.canvas.filmed()
+        cinema = self.scene == "cinema"
+        self._paged = fills(style, self.scene, lyrics_only)
+        self.canvas.set_full_bleed(cinema or self._paged)
+        self.canvas.in_room = self.canvas.full_bleed and (cinema or self.canvas.filmed())
         if self.canvas.full_bleed:
             self.canvas.setGeometry(self.rect())
-            self.header.raise_()
-            self.player.raise_()
-        if self.scene != "orbit":
-            self.now_label.setAlignment(Qt.AlignmentFlag.AlignLeft)
-            for label in (self.title, self.artist, self.album):
-                label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+            for widget in ((self.cover, self.title, self.artist, self.album) if cinema else ()) + (self.header, self.player):
+                widget.raise_()
+        self.now_label.setAlignment(Qt.AlignmentFlag.AlignLeft)
+        for label in (self.title, self.artist, self.album):
+            label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         self.fit_title()
         for widget, text in ((self.artist, self.controller.track.artist), (self.album, self.controller.track.album or "Sound in colour")):
             widget.setText(QFontMetrics(widget.font()).elidedText(text, Qt.TextElideMode.ElideRight, widget.width()))
@@ -762,8 +849,9 @@ class Immersive(QWidget):
             return f"{value // 60}:{value % 60:02}"
         self.elapsed.setText(stamp(c.position))
         self.total.setText(stamp(c.track.duration))
+        self._tint_bar()
         # What has played takes the song's light, as on the main window's timeline.
-        self.progress.fill_colour = mix(song_light(c), QColor("#ffffff"), .22)
+        self.progress.fill_colour = mix(self.play.light or song_light(c), QColor("#ffffff"), .22)
         if not self.progress.isSliderDown():
             self.progress.setValue(max(0, min(1000, int(1000 * c.position / c.track.duration))) if c.track.duration else 0)
         self.canvas.update()
@@ -772,20 +860,24 @@ class Immersive(QWidget):
     def _prepare_backdrop(self):
         c, w, h = self.controller, self.width(), self.height()
         # The rooms are lit by the song's own vivid colours, softened a little towards the lyric tints.
-        first, second = (blend(soft, strong, .65) for soft, strong in zip((c.primary, c.secondary), vivid(c)))
+        if self.scene == "cinema":
+            # As in the filmed styles, held down so far that words in the song's own colour stand out.
+            first, second = (rich(colour, .04) for colour in duet(c))
+        else:
+            first, second = (blend(soft, strong, .65) for soft, strong in zip((c.primary, c.secondary), vivid(c)))
         key = (self.scene, w, h, first.rgba(), second.rgba())
         if key == self.scene_key:
             return
         self.scene_key = key
         self.backdrop = QPixmap(w, h)
-        self.backdrop.fill(QColor("#080e10" if self.scene != "lyrics" else "#080b10"))
+        self.backdrop.fill(rich(first, .006) if self.scene == "cinema"
+                           else QColor("#080e10" if self.scene != "lyrics" else "#080b10"))
         painter = QPainter(self.backdrop)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         atmospheres = {
             "studio": [(.18, .53, .6, first, 50), (.85, .22, .75, second, 34), (.8, 1.2, .65, first, 22)],
             "lyrics": [(.14, .85, .62, second, 22), (.85, .2, .72, first, 16)],
-            "cinema": [(.5, -.22, .88, first, 65), (.09, .62, .63, second, 34), (.92, .62, .63, second, 34)],
-            "orbit": [(.27, .43, .51, first, 56), (.9, .1, .7, second, 30)],
+            "cinema": [(.5, -.1, .85, first, 235), (-.02, .85, .62, second, 200), (1.02, .85, .62, second, 200)],
         }
         for x, y, radius, color, alpha in atmospheres.get(self.scene, atmospheres["studio"]):
             gradient = QRadialGradient(w * x, h * y, w * radius)
@@ -793,19 +885,6 @@ class Immersive(QWidget):
             gradient.setColorAt(.48, tint(color, alpha * .34))
             gradient.setColorAt(1, tint(color, 0))
             painter.fillRect(self.backdrop.rect(), gradient)
-        if self.scene == "cinema":
-            beam = QLinearGradient(0, h * .2, 0, h * .82)
-            beam.setColorAt(0, tint(first, 14))
-            beam.setColorAt(1, tint(first, 0))
-            path = QPainterPath()
-            path.moveTo(w * .36, -20)
-            path.lineTo(w * .64, -20)
-            path.lineTo(w * .91, h * .85)
-            path.lineTo(w * .09, h * .85)
-            path.closeSubpath()
-            painter.fillPath(path, beam)
-            painter.setPen(QPen(tint(c.primary, 12), 1))
-            painter.drawLine(QPointF(w * .09, h * .82), QPointF(w * .91, h * .82))
         # Restrained, deterministic grain gives the gradients a material surface.
         painter.setPen(QColor(220, 233, 226, 5 if self.scene == "lyrics" else 7))
         for y in range(0, h, 9):
@@ -818,7 +897,7 @@ class Immersive(QWidget):
         """How far a page of lyrics covers the room; it comes and goes with the words, without a cut."""
         now = time.monotonic()
         elapsed, self._page_at = now - self._page_at, now
-        shown = self.canvas.full_bleed and bool(self.controller.lyrics.lines)
+        shown = self._paged and bool(self.controller.lyrics.lines)
         if getattr(self.controller, "reduced_motion", False):
             self._page = float(shown)
         else:
@@ -830,17 +909,30 @@ class Immersive(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         page = self._page_level() * page_cover(getattr(c, "lyric_style", ""), self.scene)
+        cinema, filmed = self.scene == "cinema", self.canvas.filmed()
+        if cinema and not self._paged:
+            page = 0        # from a page to words over the room: straight there, not through Code's ground
         if page < 1:
             self._paint_room(p, w, h)
-        if page > 0 and self.canvas.in_room:
+        if page > 0 and self.canvas.in_room and filmed:
             self._paint_film(p, page)
         elif page > 0:
             paint_editor_ground(p, self.rect(), c, page)
-        if getattr(c, "glow", False) and c.track.connected and c.track.playing and getattr(c, "intensity", 0) > 0:
+        if cinema and not filmed and c.lyrics.lines:
+            p.save()
+            self.canvas.paint_onto(p)
+            p.restore()
+        shown = max(effect.opacity() for effect in self.chrome_effects)
+        if cinema:
+            self._paint_shade(p, shown, *CINEMA_SHADE)
+        elif self.canvas.in_room:
+            self._paint_shade(p, shown * page, *SHADE)
+        # A light round the edge would put a frame back on Cinema's picture.
+        if not cinema and getattr(c, "glow", False) and c.track.connected and c.track.playing and getattr(c, "intensity", 0) > 0:
             paint_edge_glow(p, w, h, c)
 
     def _paint_film(self, p, page):
-        """A filmed lyric style over the whole window, shaded at the top and bottom while the controls show."""
+        """A filmed lyric style over the whole window."""
         w, h = self.width(), self.height()
         if page < 1 or not self.controller.lyrics.lines:
             p.save()
@@ -861,14 +953,18 @@ class Immersive(QWidget):
             p.save()
             self.canvas.paint_onto(p)
             p.restore()
-        shown = max(effect.opacity() for effect in self.chrome_effects) * page
-        if shown > .01:
-            for edge, end, reach in ((0, 1, 150.), (h, -1, 210.)):
-                reach = min(reach, h * .3)
-                shade = QLinearGradient(0, edge, 0, edge + end * reach)
-                for place, level in ((0, .62), (.45, .34), (1, 0.)):
-                    shade.setColorAt(place, tint(QColor("#050508"), 255 * level * shown))
-                p.fillRect(QRectF(0, min(edge, edge + end * reach), w, reach), shade)
+
+    def _paint_shade(self, p, shown, levels, top, foot):
+        """The top and the foot of the picture go dark while the controls show there."""
+        if shown <= .01:
+            return
+        w, h = self.width(), self.height()
+        for edge, end, reach in ((0, 1, top), (h, -1, foot)):
+            reach = min(reach, h * .3)
+            shade = QLinearGradient(0, edge, 0, edge + end * reach)
+            for place, level in levels:
+                shade.setColorAt(place, tint(QColor("#050508"), 255 * level * shown))
+            p.fillRect(QRectF(0, min(edge, edge + end * reach), w, reach), shade)
 
     def _paint_room(self, p, w, h):
         self._prepare_backdrop()
@@ -879,24 +975,7 @@ class Immersive(QWidget):
         backdrop = paint_backdrop(p, QRectF(self.rect()), self.scene, self.media_background, phase)
         paint_extra_scene(p, w, h, c, self.scene, phase, backdrop)
         self._paint_breath(p, w, h, phase)
-        if self.scene == "orbit":
-            center = self.cover.geometry().center()
-            base = self.cover.width() * .75
-            for i in range(8):
-                radius = base + i * 8
-                p.setPen(QPen(tint(c.primary if i % 2 == 0 else c.secondary, 11 if i else 38), 1))
-                p.drawEllipse(QPointF(center), radius, radius)
-            for i in range(3):
-                radius = base + 16 + i * 13
-                angle = phase * (.08 + i * .025) + i * 2.1
-                point = QPointF(center.x() + math.cos(angle) * radius, center.y() + math.sin(angle) * radius)
-                p.setPen(Qt.PenStyle.NoPen)
-                p.setBrush(tint(c.primary, 145 - i * 24))
-                p.drawEllipse(point, 2.5, 2.5)
-                p.setPen(QPen(tint(c.primary, 80 - i * 12), 2))
-                p.setBrush(Qt.BrushStyle.NoBrush)
-                p.drawArc(QRectF(center.x() - radius, center.y() - radius, radius * 2, radius * 2), int(-angle * 180 / math.pi * 16), 24 * 16)
-        elif self.scene == "studio":
+        if self.scene == "studio":
             center = self.cover.geometry().center()
             for i in range(5):
                 radius = self.cover.width() * (.72 + i * .065)
@@ -910,12 +989,12 @@ class Immersive(QWidget):
 
     def _paint_breath(self, p, w, h, phase):
         """A light in the song's colour that drifts slowly and swells with the music in the original rooms."""
-        if self.scene not in ("studio", "lyrics", "cinema", "orbit"):
+        if self.scene not in ("studio", "lyrics", "cinema"):
             return
         c = self.controller
         energy = swell(c)
         light = vivid(c)[0]
-        if self.scene in ("studio", "orbit") and self.cover.isVisible():
+        if self.scene == "studio" and self.cover.isVisible():
             art = QRectF(self.cover.geometry())
             centre = art.center() + QPointF(math.sin(phase * .21) * art.width() * .06, math.cos(phase * .17) * art.width() * .05)
             radius = art.width() * (1.15 + .12 * energy)

@@ -15,7 +15,7 @@ import numpy as np
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPolygonF, QRadialGradient, QTransform
 
-from .film import INK, LEAD, Stage, chance, rich, smooth, sway
+from .film import INK, LEAD, Stage, chance, luminance, rich, smooth, sway
 from .lettering import block, cut, spaces
 from .room_light import mix
 
@@ -32,6 +32,7 @@ LETTERS, SECONDS = 26, .8     # a group of words: about this long, and in view f
 PAINTED = 600                  # the canyon is painted this many pixels wide, and enlarged
 CRISP = 1                      # of a letter's sheets, how many are drawn over it at full size
 CLOSE, FAR = 760., 1400.       # what is in focus
+WAITING = .32                  # how bright a word is before it is sung: about halfway, to the eye, from card to sung
 # Card by its distance: how much of the song's other colour is in it, and how bright it may be.
 DEPTHS = ((0., 0., .006), (.9, 0., .02), (1.5, 0., .075), (2.1, .3, .11), (2.9, .75, .13), (3.6, 1., .10),
           (4.6, 1., .03))
@@ -244,6 +245,7 @@ class StrataStage(Stage):
                 hue = max(0., f.main.hsvHueF())
                 deep = QColor.fromHsvF((hue + (-.07 if .08 < hue < .5 else .07)) % 1., max(.6, f.main.hsvSaturationF()), 1.)
             self._edges = rich(deep, .19), rich(f.main, .19)          # where the card is cut, and the sides of letters
+            self._waiting = _tint(mix(f.main, f.other, .5), WAITING)
             blend = lambda part: mix(f.main, deep, part)
             self._stops = [(at, rich(blend(part), light)) for at, part, light in DEPTHS]
         def shade(distance):
@@ -353,12 +355,12 @@ class StrataStage(Stage):
         dark, face = QColor("#000000"), mix(INK, f.main, .06)
         bands = [mix(mix(self._edges[k % 2], dark, .72), self._edges[(k + 1) % 2], .8 * k / LAYERS)
                  for k in range(LAYERS)]
-        unlit = rich(mix(f.main, f.other, .5), .10)
+        unlit = self._waiting
         for up, words in sorted(groups.items()):
             path = plate.outline(tuple(words))
             if lowest == 0 and not f.floating:
                 p.setTransform(QTransform.fromTranslate(18, 30) * stands(-110))      # what they throw on the canyon
-                p.fillPath(path, QColor(0, 0, 0, round(100 * min(1., .35 + up))))
+                p.fillPath(path, QColor(0, 0, 0, round(100 * max(.8, min(1., .35 + up)))))
             lit = smooth(up / .7)
             if lowest and up < .02:
                 continue
@@ -374,6 +376,13 @@ class StrataStage(Stage):
             flat = QTransform.fromTranslate(x, y) * view.plane(plate.z - RISE * .5)
             for word in plate.placed:
                 self.hit(word.box, plate.line, flat)
+
+
+def _tint(colour, level):
+    """The colour at this brightness: turned down if it is brighter, paler if it is darker, as a strong blue is."""
+    colour = rich(colour, level)
+    shades = (mix(colour, INK, part / 40) for part in range(41))
+    return next(shade for shade in shades if luminance(shade) >= level * .95)
 
 
 def _sheet(p, screen, hole, colour):

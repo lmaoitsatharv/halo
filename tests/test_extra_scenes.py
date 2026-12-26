@@ -51,16 +51,17 @@ class ExtraSceneTests(unittest.TestCase):
         image.save(buffer, "PNG")
         return bytes(buffer.data())
 
-    def test_three_scenes_have_separate_compositions_and_readable_reserved_regions(self):
+    def test_the_scenes_have_separate_compositions_and_readable_reserved_regions(self):
         self.assertEqual([entry[0] for entry in EXTRA_SCENES],
-                         ["scene_gallery", "scene_runway", "scene_refraction"])
+                         ["scene_gallery"])
         for width, height in ((960, 640), (1000, 625), (1280, 800), (1920, 1080)):
             layouts = []
             hashes = []
             for scene, _, _ in EXTRA_SCENES:
                 with self.subTest(scene=scene, size=(width, height)):
                     layout = extra_scene_layout(scene, width, height)
-                    self.assertEqual(set(layout), {"cover", "canvas", "song", "artist", "album", "status", "alignment"})
+                    self.assertEqual(set(layout) - {"paints_cover"},
+                                     {"cover", "canvas", "song", "artist", "album", "status", "alignment"})
                     for key in ("cover", "canvas", "song", "artist", "album", "status"):
                         rect = layout[key]
                         self.assertGreater(rect.width(), 0)
@@ -74,8 +75,8 @@ class ExtraSceneTests(unittest.TestCase):
                         self.assertFalse(layout[key].intersects(layout["canvas"]), key)
                     layouts.append(tuple(layout["canvas"].getRect()))
                     hashes.append(self.digest(self.render(scene, width, height)))
-            self.assertEqual(len(set(layouts)), 3)
-            self.assertEqual(len(set(hashes)), 3)
+            self.assertEqual(len(set(layouts)), len(EXTRA_SCENES))
+            self.assertEqual(len(set(hashes)), len(EXTRA_SCENES))
 
     def test_every_scene_has_visible_motion_and_freezes_with_reduced_motion(self):
         for scene, _, _ in EXTRA_SCENES:
@@ -94,8 +95,8 @@ class ExtraSceneTests(unittest.TestCase):
                 self.assertEqual(self.digest(self.render(scene, c=c, phase=1)),
                                  self.digest(self.render(scene, c=c, phase=99)))
 
-    def test_refraction_uses_actual_artwork_and_discards_bad_artwork_safely(self):
-        scene = "scene_refraction"
+    def test_gallery_uses_actual_artwork_and_discards_bad_artwork_safely(self):
+        scene = "scene_gallery"
         empty = self.digest(self.render(scene))
         original = self.original_art()
         self.assertNotEqual(empty, self.digest(self.render(scene, c=self.controller(artwork=original))))
