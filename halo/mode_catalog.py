@@ -11,7 +11,7 @@ BASE_MODE_KEYS = {
                "lyric_marker", "lyric_departures", "lyric_titles", "lyric_cutout", "lyric_phone"),
     "scenes": ("studio", "lyrics", "cinema", "flow", "flow_lyrics", "poster_wall", "cassette", "vinyl", "horizon",
                "deep_space", "water"),
-    "halo": ("aura", "orbit", "wave", "pulse", "prism", "neon", "liquid"),
+    "halo": ("aura", "orbit", "wave", "pulse", "prism", "neon", "liquid", "equalizer", "fireflies", "eclipse", "storm"),
 }
 
 

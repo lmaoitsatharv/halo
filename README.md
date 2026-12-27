@@ -2,7 +2,7 @@
 
 A Windows companion for the music you play, inspired by ambient music lighting and desktop lyrics. It follows **Spotify**, a browser tab (Spotify or Apple Music on the web, YouTube, YouTube Music) or a music app. Independent software; not affiliated with Spotify, Apple, Google, Lumn or Verci.
 
-> **Version:** this guide describes **Halo 0.12.0**. Since 0.6.0 Halo has been the **Gallery wall** design; 0.4.0 and 0.5.0 used a dark glass window with a sidebar, with the same pages and settings.
+> **Version:** this guide describes **Halo 0.13.0**. Since 0.6.0 Halo has been the **Gallery wall** design; 0.4.0 and 0.5.0 used a dark glass window with a sidebar, with the same pages and settings.
 
 ## Download for Windows
 
@@ -25,7 +25,17 @@ Keep **Halo.exe**, **_internal** and **licenses** together in the extracted fold
 
 ![Halo's Listening page on the light wall, playing its original visual demo](docs/images/halo-desktop.png)
 
-## What's new in 0.12.0
+## What's new in 0.13.0
+
+- **Equalizer, a new light.** Little stacks of light jump with the music, bass at the bottom of the screen and treble at the top. Choosing it turns on **React to audio**; choosing another light puts that back as it was.
+- **Fireflies, a new light.** Tiny lights drift around the edge on their own, then gather and pulse together on the beat.
+- **Eclipse, a new light.** The thin, bright edge of the sun, with flares that burst out on loud moments.
+- **Storm, a new light.** Dark clouds light up from inside on the beat, with a lightning bolt on the biggest hits. It keeps to under three flashes a second, and shows no lightning under **Reduce motion**.
+- **Gallery leaves.** If you had this room selected, Halo opens Listening room.
+
+Choose the lights in **Lighting**, or in Immersive's **Lighting ›** menu.
+
+## In 0.12.0
 
 - **Poster wall, a new Immersive room.** Your cover is pasted up on a street wall at night. Every song goes up over the last one, and strips tear off as it plays, showing the covers of the songs before it.
 - **Cassette, a new Immersive room.** A clear tape with your cover on its label. The reels turn, and the tape winds across from one to the other as the song goes on.
@@ -162,6 +172,10 @@ The main window opens centered in your monitor's usable area, and maximizing is 
 - **Prism:** a revolving spectrum based on the album palette.
 - **Neon:** a glass tube floating just inside the screen edge, with a white-hot filament. Top and bottom glow in one colour, the sides in the other. The four tubes behave like tubelights that sometimes fail to start: a random group goes dark, flashes a few times and catches. With synced lyrics these starts land on lyric lines, and with **React to audio** the struggling tubes flash with the music's loud accents.
 - **Liquid:** water held to the edges of the screen, with slow swells, hanging drops, beads sliding down the sides and a pool along the bottom. Your two colours drift through it like ink. Beats lift it and leave ripples, but never hurry it.
+- **Equalizer:** stacks of light round the edge, one for each band of the sound, bass at the bottom and treble at the top. It shows the sound itself, so choosing it turns on **React to audio**.
+- **Fireflies:** tiny lights that wander on their own, then gather and flash together on the beat.
+- **Eclipse:** the sun's thin edge round the screen, with a soft corona and flares on loud moments.
+- **Storm:** thunderclouds lit from inside by the beat, with a bolt on the biggest hits. It keeps its own colours.
 
 The lyric-style selector controls the main preview, floating lyrics and all immersive scenes:
 
@@ -177,16 +191,16 @@ The lyric-style selector controls the main preview, floating lyrics and all imme
 
 Open **Modes** (or **Browse modes** in Immersive's menu, or **Modes** in the tray menu) to browse live previews of more lyric styles, immersive rooms and halo lights. **Add to my modes** saves a look to its usual selector; **Use mode** adds and applies it. Search, category filters, **My modes** and **Hide included** help keep your collection organised.
 
-Ten additional designs are available in the bundled gallery:
+Nine additional designs are available in the bundled gallery:
 
-| Lyrics | Immersive rooms | Halo light |
-| --- | --- | --- |
-| **Afterimage** — words land white-hot and their ghosts stay burned in | **Gallery** — an exhibition made from your cover, which you walk through as the song goes on | **Aurora** — flowing light curtains |
-| **Strata** — solid letters in a canyon of coloured card, with a camera that flies on into it at every line | | **Echo** — opposing waves and expanding ripples |
-| **Cascade** — words climb a rising stack, the newest large and lit on a bold block | | **Meteor** — three separated comets and their trails |
-| **Starline** — a bright line travels to each word and lands as it is sung, where the star sparks; each verse clears for the next | | |
-| **Neon** — a line of glass tubes that strike on word by word | | |
-| **Impact** — one huge word at a time, thrown at the screen with a shockwave | | |
+| Lyrics | Halo light |
+| --- | --- |
+| **Afterimage** — words land white-hot and their ghosts stay burned in | **Aurora** — flowing light curtains |
+| **Strata** — solid letters in a canyon of coloured card, with a camera that flies on into it at every line | **Echo** — opposing waves and expanding ripples |
+| **Cascade** — words climb a rising stack, the newest large and lit on a bold block | **Meteor** — three separated comets and their trails |
+| **Starline** — a bright line travels to each word and lands as it is sung, where the star sparks; each verse clears for the next | |
+| **Neon** — a line of glass tubes that strike on word by word | |
+| **Impact** — one huge word at a time, thrown at the screen with a shockwave | |
 
 Previews follow the current song's lyrics, playback position, saved correction and artwork. Clearly labelled sample words appear when timed lyrics are unavailable. Preview motion can be paused and honours Reduce motion. See the [Modes guide](docs/modes.md).
 
@@ -256,7 +270,7 @@ Malformed or unusually large lyric inputs are rejected before display. Imports a
 
 This app uses an ordinary fullscreen view. It does not draw over the secure Windows lock screen. Overlays can also be hidden by games running in exclusive fullscreen.
 
-Fisheye's lens, the Neon and Liquid halo lights and Reflection wallpaper run on the GPU through an offscreen OpenGL 3.3 context. If it cannot start or a pass fails, Halo falls back to standard drawing. `HALO_DISABLE_LENS=1` and `HALO_DISABLE_FIELD_GPU=1` force the fallbacks. These have been tested on one PC only. On laptops with two GPUs, Windows may run them on the discrete GPU; choose **Power saving** for `Halo.exe` in Windows graphics settings to avoid that.
+Fisheye's lens, the Neon, Liquid, Equalizer, Eclipse and Storm halo lights, and the Reflection wallpaper and Deep space rooms run on the GPU through an offscreen OpenGL 3.3 context. If it cannot start or a pass fails, Halo falls back to standard drawing. `HALO_DISABLE_LENS=1` and `HALO_DISABLE_FIELD_GPU=1` force the fallbacks. These have been tested on one PC only. On laptops with two GPUs, Windows may run them on the discrete GPU; choose **Power saving** for `Halo.exe` in Windows graphics settings to avoid that.
 
 The portable build is unsigned. Source is included here so the app can be reviewed and rebuilt. Target: Windows 10 version 1809 or later, Windows 11, x64. Only the current development PC has been tested so far.
 

@@ -42,12 +42,16 @@ from .immersive import Immersive, IMMERSIVE_SCENES
 from .glow import HALO_MODES
 from .lens import shutdown_lens
 from .glow_field_gpu import shutdown_field_renderer
+from .eclipse import Corona, shutdown_eclipse_renderer
+from .equalizer import Equalizer, demo_bands, shutdown_equalizer_renderer
 from .deep_space import shutdown_space_renderer
+from .storm import Weather, hears_music, shutdown_storm_renderer
 from .water import shutdown_water_renderer
 from .lyric_rendering import LYRIC_STYLES, LYRIC_STYLE_ALIASES, canonical_lyric_style
 from .mode_catalog import MODE_FIELDS, all_modes, find_mode, read_collection
 from .palette import PaletteTransition, valid_colour, readable_accent, envelope, artwork_light_colours
 from .liquid import Tide, water_rate
+from .fireflies import Swarm, firefly_rate
 from .momentum import Momentum
 from .backgrounds import (BACKGROUND_DEFAULTS, BACKGROUND_PRESETS, BACKGROUND_RANGES,
                           validate_background_file)
@@ -175,6 +179,9 @@ class Controller(QObject):
         self.choice_generation = None
         self.palette = settings.value("palette", "Album colours", type=str)
         self.halo_mode = self.choice("halo_mode", HALO_MODES, "orbit")
+        if settings.value("halo_mode", "orbit", type=str) != self.halo_mode:
+            # A light Halo no longer has, such as Silk or Laser: whoever used it gets Orbit.
+            settings.setValue("halo_mode", self.halo_mode)
         saved_style = settings.value("lyric_style", "fisheye_visual", type=str)
         self.lyric_style = canonical_lyric_style(saved_style)
         if saved_style != self.lyric_style:
@@ -211,6 +218,10 @@ class Controller(QObject):
         # Momentum's push, 0 at rest and 1 at the crest of a beat.
         self.momentum = Momentum()
         self.tide = Tide()
+        self.corona = Corona()
+        self.weather = Weather()
+        self.swarm = Swarm()
+        self.equalizer = Equalizer()
         self.surge = 0.0
         self.error = ""
         self.audio = AudioMeter()
@@ -557,6 +568,16 @@ class Controller(QObject):
         self.primary, self.secondary = readable_accent(a, b), readable_accent(b, a)
         self.paletteChanged.emit()
 
+    def _hear_for(self, light):
+        """Equalizer shows the sound itself, so choosing it from Flow turns React to audio on; leaving it goes back."""
+        if light == "equalizer" and self.halo_animation == "flow":
+            self.set("halo_animation", "momentum")
+            self.settings.setValue("flow_before_equalizer", True)
+        elif light != "equalizer" and self.settings.value("flow_before_equalizer", False, type=bool):
+            if self.halo_animation == "momentum":
+                self.set("halo_animation", "flow")
+            self.settings.setValue("flow_before_equalizer", False)
+
     def set(self, name, value):
         if name == "lyric_style":
             value = canonical_lyric_style(value)
@@ -592,9 +613,15 @@ class Controller(QObject):
         if name == "halo_animation":
             self.reactive = value in AUDIO_ANIMATIONS
             self.settings.setValue("reactive", self.reactive)
+            self.settings.setValue("flow_before_equalizer", False)
             self.momentum.reset()
             self.tide.reset()
+            self.corona.reset()
+            self.weather.reset()
+            self.swarm.reset()
             self.surge = 0.
+        elif name == "halo_mode":
+            self._hear_for(value)
         elif name == "reactive":
             if not value:
                 self.halo_animation = "flow"
@@ -773,8 +800,10 @@ class Controller(QObject):
         self.audio.enabled = reacting or (self.timing_session is not None and self.track.playing)
         target = self.audio.level if reacting and not self.audio.error else 0.
         accent = self.audio.accent if reacting and not self.audio.error else 0.
+        bands = self.audio.bands if reacting and not self.audio.error else None
         if self.demo and self.demo_playing:
             target = accent = .25 + .65 * max(0, math.sin(now * 3.6)) ** 6
+            bands = demo_bands(now, accent)
         if not self.reduced_motion:
             if self.halo_animation == "music":
                 # Round each accent into a swell, with a lingering light trail.
@@ -785,6 +814,12 @@ class Controller(QObject):
                 self.surge = self.momentum.step(elapsed, accent)
             if self.track.connected and self.track.playing:
                 self.tide.step(elapsed, water_rate(self), accent)
+                self.corona.step(elapsed, water_rate(self), accent, None if self.demo else self.audio.raw_level)
+                self.swarm.step(elapsed, firefly_rate(self), accent)
+                self.equalizer.step(elapsed, water_rate(self), bands)
+                self.weather.step(elapsed, water_rate(self), accent, None if self.demo else self.audio.raw_level, hears_music(self))
+            else:
+                self.weather.step(elapsed, 0.)      # a song paused in mid-strike must not hold the lightning still
 
     def close(self):
         self.timer.stop()
@@ -802,6 +837,9 @@ class Controller(QObject):
         self.settings.sync()
         shutdown_lens()
         shutdown_field_renderer()
+        shutdown_eclipse_renderer()
+        shutdown_storm_renderer()
+        shutdown_equalizer_renderer()
         shutdown_water_renderer()
         shutdown_space_renderer()
 

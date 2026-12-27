@@ -28,6 +28,12 @@ def render(mode="orbit", seconds=0., speed=45, reduced=False, intensity=100,
     return image
 
 
+def lit(image, x, y):
+    """How much light a place gives off. For every light that is its alpha, but Storm's clouds are solid and dark."""
+    colour = image.pixelColor(x, y)
+    return max(colour.red(), colour.green(), colour.blue()) * colour.alphaF()
+
+
 def fingerprint(image):
     return bytes(image.constBits())
 
@@ -84,7 +90,9 @@ class HaloModeTests(unittest.TestCase):
             for mode, _, _ in HALO_MODES:
                 with self.subTest(dpr=dpr, mode=mode):
                     image = render(mode, seconds=1.8, dpr=dpr)
-                    for x, y in ((320, 210), (320, 54), (54, 210), (580, 210)):
+                    # Storm's clouds stand deeper than the glow spread, by its own measure (test_storm).
+                    beside = () if mode == "storm" else ((320, 54), (54, 210), (580, 210))
+                    for x, y in ((320, 210), *beside):
                         self.assertEqual(image.pixelColor(round(x * dpr), round(y * dpr)).alpha(), 0)
 
     def test_intensity_audio_and_no_corner_hotspot(self):
@@ -92,12 +100,12 @@ class HaloModeTests(unittest.TestCase):
             with self.subTest(mode=mode):
                 off, low, quiet, loud = (render(mode, intensity=0), render(mode, intensity=25, animation="music"),
                                          render(mode, animation="music"), render(mode, pulse=1., animation="music"))
-                self.assertEqual(off.pixelColor(320, 8).alpha(), 0)
-                self.assertLess(low.pixelColor(320, 1).alpha(), quiet.pixelColor(320, 1).alpha())
-                self.assertGreater(loud.pixelColor(320, 8).alpha(), quiet.pixelColor(320, 8).alpha())
-                self.assertGreater(quiet.pixelColor(320, 1).alpha(), 0)
+                self.assertEqual(lit(off, 320, 8), 0)
+                self.assertLess(lit(low, 320, 1), lit(quiet, 320, 1))
+                self.assertGreater(lit(loud, 320, 8), lit(quiet, 320, 8))
+                self.assertGreater(lit(quiet, 320, 1), 0)
                 # Spatial highlights can vary, but the corner never stacks two glows.
-                self.assertLessEqual(quiet.pixelColor(10, 10).alpha(), 205)
+                self.assertLessEqual(lit(quiet, 10, 10), 205)
 
     def test_pulse_blooms_inward_while_its_centre_stays_clear(self):
         narrow, broad = render("pulse", seconds=0.), render("pulse", seconds=4.36)
@@ -109,13 +117,13 @@ class HaloModeTests(unittest.TestCase):
             with self.subTest(mode=mode):
                 quiet = render(mode, pulse=0., animation="music")
                 loud = render(mode, pulse=1., animation="music")
-                self.assertGreater(loud.pixelColor(320, 1).alpha(),
-                                   quiet.pixelColor(320, 1).alpha() * 3)
+                self.assertGreater(lit(loud, 320, 1),
+                                   lit(quiet, 320, 1) * 3)
                 # Ordinary mid-range output levels must also visibly differ.
                 soft = render(mode, pulse=.15, animation="music")
                 strong = render(mode, pulse=.65, animation="music")
-                self.assertGreater(strong.pixelColor(320, 1).alpha(),
-                                   soft.pixelColor(320, 1).alpha() * 1.6)
+                self.assertGreater(lit(strong, 320, 1),
+                                   lit(soft, 320, 1) * 1.6)
 
     def test_pulse_audio_bloom_is_not_masked_by_the_breathing_peak(self):
         # At this phase the free-running breath is already fully expanded.

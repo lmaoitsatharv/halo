@@ -52,7 +52,7 @@ class FieldCatalogueTests(unittest.TestCase):
         self.assertEqual([key for key, _, _ in HALO_MODES[:5]], ["aura", "orbit", "wave", "pulse", "prism"])
         self.assertEqual(HALO_MODES[5:7], FIELD_HALO_MODES)
         self.assertEqual(HALO_MODES[-3:], EXTRA_HALO_MODES)
-        self.assertEqual(BASE_MODE_KEYS["halo"], ("aura", "orbit", "wave", "pulse", "prism", "neon", "liquid"))
+        self.assertEqual(BASE_MODE_KEYS["halo"][:7], ("aura", "orbit", "wave", "pulse", "prism", "neon", "liquid"))
 
 
 class NeonTests(unittest.TestCase):

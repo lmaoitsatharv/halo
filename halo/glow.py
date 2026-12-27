@@ -6,9 +6,13 @@ from types import SimpleNamespace
 from PySide6.QtCore import Qt, QRectF, QPointF
 from PySide6.QtGui import (QColor, QImage, QLinearGradient, QConicalGradient,
                           QPainter)
+from .eclipse import ECLIPSE_HALO_IDS, ECLIPSE_HALO_MODES, paint_eclipse
+from .equalizer import EQUALIZER_HALO_MODES, paint_equalizer
+from .fireflies import FIREFLY_HALO_IDS, FIREFLY_HALO_MODES, paint_fireflies
 from .glow_extras import EXTRA_HALO_MODES, extra_colour_function, extra_spill, paint_extra_details
 from .glow_field import FIELD_HALO_IDS, FIELD_HALO_MODES, paint_field_glow
 from .momentum import light_share, light_surge, momentum_strength
+from .storm import STORM_HALO_IDS, STORM_HALO_MODES, paint_storm
 
 
 HALO_MODES = (
@@ -17,7 +21,7 @@ HALO_MODES = (
     ("wave", "Wave", "Silky ribbons of colour travel around the screen."),
     ("pulse", "Pulse", "Breathing light with strong music-driven blooms."),
     ("prism", "Prism", "A flowing spectrum inspired by your album palette."),
-) + FIELD_HALO_MODES + EXTRA_HALO_MODES
+) + FIELD_HALO_MODES + EQUALIZER_HALO_MODES + FIREFLY_HALO_MODES + ECLIPSE_HALO_MODES + STORM_HALO_MODES + EXTRA_HALO_MODES
 
 
 def balanced_glow_colour(colour):
@@ -277,8 +281,20 @@ def paint_edge_glow(p, w, h, c):
         strength = intensity * momentum_strength(light_surge(c))
     else:
         strength = intensity * (.30 + .70 * beat if music else .78 if animation == "music" else 1.)
+    if mode == "equalizer":
+        paint_equalizer(p, w, h, c, phase, strength)
+        return
     if mode in FIELD_HALO_IDS:
         paint_field_glow(p, w, h, c, mode, phase, beat, music, strength)
+        return
+    if mode in FIREFLY_HALO_IDS:
+        paint_fireflies(p, w, h, c, phase, strength)
+        return
+    if mode in ECLIPSE_HALO_IDS:
+        paint_eclipse(p, w, h, c, phase, beat, music, strength, intensity)
+        return
+    if mode in STORM_HALO_IDS:
+        paint_storm(p, w, h, c, phase, beat, music, strength, intensity)
         return
     sample = _colour_function(c, mode, phase)
     top, right, bottom, left, corners = _perimeter_brushes(w, h, sample)
@@ -370,6 +386,10 @@ def paint_halo_preview(p, rect, c, mode=None, motion_time=None, *, motion_phase=
         surge=getattr(c, "surge", 0.),
         # A thumbnail given its own time runs on that, not on the desktop water's clock.
         tide=getattr(c, "tide", None) if motion_time is None else None,
+        equalizer=getattr(c, "equalizer", None) if motion_time is None else None,
+        swarm=getattr(c, "swarm", None) if motion_time is None else None,
+        corona=getattr(c, "corona", None) if motion_time is None else None,
+        weather=getattr(c, "weather", None) if motion_time is None else None,
         motion_speed=getattr(c, "motion_speed", 45),
         motion_time=getattr(c, "motion_time", 0.) if motion_time is None else motion_time,
         reduced_motion=getattr(c, "reduced_motion", False),

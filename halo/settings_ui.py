@@ -13,10 +13,14 @@ from PySide6.QtWidgets import (QDialog, QWidget, QFrame, QLabel,
 from .models import Lyrics, parse_lrc, DEMO_LRC, floating_geometry
 from .widgets import LyricCanvas, tint
 from .lens import lens_status_text
+from .eclipse import Corona
+from .equalizer import Equalizer, demo_bands
 from .glow import HALO_MODES, paint_edge_glow
 from .code_lyrics import paint_editor_ground
 from .filmed import fills, page_cover
 from .liquid import Tide, water_rate
+from .fireflies import Swarm, firefly_rate
+from .storm import Weather, hears_music
 from .momentum import Momentum, momentum_rate
 from .lyric_rendering import LYRIC_STYLES, canonical_lyric_style
 from .immersive import BACKGROUND_NAMES, IMMERSIVE_SCENES, background_hidden_by
@@ -319,6 +323,10 @@ class PreviewController:
         self.motion_phase = 0.
         self.momentum = Momentum()
         self.sample_tide = Tide()
+        self.sample_corona = Corona()
+        self.sample_weather = Weather()
+        self.sample_swarm = Swarm()
+        self.sample_equalizer = Equalizer()
         self.position = 8.
         self.last = time.monotonic()
 
@@ -359,6 +367,22 @@ class PreviewController:
     def tide(self):
         return self.c.tide if self.live else self.sample_tide
 
+    @property
+    def corona(self):
+        return self.c.corona if self.live else self.sample_corona
+
+    @property
+    def weather(self):
+        return self.c.weather if self.live else self.sample_weather
+
+    @property
+    def swarm(self):
+        return self.c.swarm if self.live else self.sample_swarm
+
+    @property
+    def equalizer(self):
+        return self.c.equalizer if self.live else self.sample_equalizer
+
     def advance(self):
         now = time.monotonic()
         elapsed = min(.08, max(0., now - self.last))
@@ -371,6 +395,11 @@ class PreviewController:
             if not self.live:
                 self.sample_tide.step(elapsed, water_rate(self.c),
                                       beat if self.c.halo_animation in ("music", "momentum") else 0.)
+                # Every fourth sample beat is a loud one.
+                self.sample_corona.step(elapsed, water_rate(self.c), beat * (1. if int(self.motion_time / .5) % 4 == 0 else .62))
+                self.sample_weather.step(elapsed, water_rate(self.c), beat * (1. if int(self.motion_time / .5) % 8 == 0 else .7), None, hears_music(self.c))
+                self.sample_equalizer.step(elapsed, water_rate(self.c), demo_bands(self.motion_time, beat))
+                self.sample_swarm.step(elapsed, firefly_rate(self.c), beat * 1.4)
             if self.c.halo_animation == "momentum":
                 if not self.live:
                     self.momentum.step(elapsed, beat)

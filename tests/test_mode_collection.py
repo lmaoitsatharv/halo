@@ -9,7 +9,6 @@ from PySide6.QtWidgets import QApplication
 
 from halo.app import Controller, MainWindow
 from halo.mode_catalog import BASE_MODE_KEYS, MODE_FIELDS, all_modes, find_mode, read_collection
-from halo.scene_extras import EXTRA_SCENES, extra_scene_layout
 
 
 class ModeCollectionTests(unittest.TestCase):
@@ -59,10 +58,10 @@ class ModeCollectionTests(unittest.TestCase):
     def test_catalogue_contains_ten_optional_modes_across_three_categories(self):
         modes = all_modes()
         self.assertEqual(len({spec.identity for spec in modes}), len(modes))
-        self.assertEqual(len([spec for spec in modes if not spec.included]), 10)
+        self.assertEqual(len([spec for spec in modes if not spec.included]), 9)
         for kind in MODE_FIELDS:
             self.assertEqual(len([spec for spec in modes if spec.kind == kind and not spec.included]),
-                             {"lyrics": 6, "scenes": 1, "halo": 3}[kind])
+                             {"lyrics": 6, "scenes": 0, "halo": 3}[kind])
 
     def test_default_selectors_keep_the_familiar_included_modes(self):
         c = self.controller()
@@ -94,7 +93,7 @@ class ModeCollectionTests(unittest.TestCase):
 
     def test_chosen_collection_and_active_extras_survive_reload(self):
         c = self.controller()
-        choices = {"lyric_style": "lyric_afterimage", "immersive_mode": "scene_gallery", "halo_mode": "meteor"}
+        choices = {"lyric_style": "lyric_afterimage", "immersive_mode": "vinyl", "halo_mode": "meteor"}
         for field, key in choices.items():
             c.set(field, key)
         c.settings.sync()
@@ -122,35 +121,46 @@ class ModeCollectionTests(unittest.TestCase):
             self.assertEqual(read_collection(raw), {kind: [] for kind in MODE_FIELDS})
         self.assertEqual(read_collection({"halo": ["meteor", "meteor", "foreign"]})["halo"], ["meteor"])
         c = self.controller()
-        self.assertFalse(c.add_mode("lyrics", "scene_gallery"))
+        self.assertFalse(c.add_mode("lyrics", "vinyl"))
         self.assertFalse(c.remove_mode("lyrics", "ship_visual"))
 
     def test_the_orbit_room_gives_way_to_listening_room_and_the_light_stays(self):
         settings = QSettings(self.path, QSettings.Format.IniFormat)
         settings.setValue("immersive_mode", "orbit")
         settings.setValue("halo_mode", "orbit")
-        settings.setValue("added_modes", json.dumps({"scenes": ["orbit", "scene_gallery"]}))
+        settings.setValue("added_modes", json.dumps({"scenes": ["orbit"]}))
         settings.sync()
         c = self.controller()
         self.assertEqual(c.immersive_mode, "studio")
         self.assertEqual(c.settings.value("immersive_mode"), "studio")
-        self.assertEqual(c.added_modes["scenes"], ["scene_gallery"])
+        self.assertEqual(c.added_modes["scenes"], [])
         self.assertFalse(c.add_mode("scenes", "orbit"))
         self.assertIsNone(find_mode("scenes", "orbit"))
         self.assertEqual(c.halo_mode, "orbit")
         self.assertIsNotNone(find_mode("halo", "orbit"))
 
-    def test_the_runway_and_refraction_rooms_give_way_to_listening_room(self):
-        for gone in ("scene_runway", "scene_refraction"):
+    def test_the_silk_and_laser_lights_give_way_to_orbit(self):
+        for gone in ("silk", "laser"):
+            with self.subTest(light=gone):
+                settings = QSettings(self.path, QSettings.Format.IniFormat)
+                settings.setValue("halo_mode", gone)
+                settings.sync()
+                c = self.controller()
+                self.assertEqual(c.halo_mode, "orbit")
+                self.assertEqual(c.settings.value("halo_mode"), "orbit")
+                self.assertIsNone(find_mode("halo", gone))
+
+    def test_the_runway_refraction_and_gallery_rooms_give_way_to_listening_room(self):
+        for gone in ("scene_runway", "scene_refraction", "scene_gallery"):
             with self.subTest(room=gone):
                 settings = QSettings(self.path, QSettings.Format.IniFormat)
                 settings.setValue("immersive_mode", gone)
-                settings.setValue("added_modes", json.dumps({"scenes": ["scene_gallery", gone]}))
+                settings.setValue("added_modes", json.dumps({"scenes": [gone], "lyrics": ["lyric_neon"]}))
                 settings.sync()
                 c = self.controller()
                 self.assertEqual(c.immersive_mode, "studio")
                 self.assertEqual(c.settings.value("immersive_mode"), "studio")
-                self.assertEqual(c.added_modes["scenes"], ["scene_gallery"])
+                self.assertEqual((c.added_modes["scenes"], c.added_modes["lyrics"]), ([], ["lyric_neon"]))
                 self.assertFalse(c.add_mode("scenes", gone))
                 self.assertIsNone(find_mode("scenes", gone))
 
@@ -179,25 +189,6 @@ class ModeCollectionTests(unittest.TestCase):
         c = self.controller()
         self.assertTrue(c.has_mode("lyrics", "lyric_starline"))
         self.assertEqual(c.lyric_style, "lyric_starline")
-
-    def test_each_added_scene_uses_its_real_layout_and_fits_compact_and_large_views(self):
-        c = self.controller()
-        window = self.window(c)
-        c.set_demo(True)
-        for scene, _, _ in EXTRA_SCENES:
-            c.set("immersive_mode", scene)
-            for width, height in ((960, 640), (1920, 1080)):
-                with self.subTest(scene=scene, size=(width, height)):
-                    room = window.immersive
-                    room.resize(width, height)
-                    room._arrange()
-                    layout = extra_scene_layout(scene, width, height)
-                    self.assertEqual(room.canvas.geometry(), layout["canvas"])
-                    self.assertEqual(room.cover.geometry(), layout["cover"])
-                    self.assertFalse(room.cover.geometry().intersects(room.canvas.geometry()))
-                    self.assertFalse(room.now_label.isVisible())
-                    self.assertFalse(room.words_label.isVisible())
-                    self.assertFalse(room.grab().isNull())
 
     def test_modes_page_restores_the_settings_section_it_was_opened_from(self):
         c = self.controller()

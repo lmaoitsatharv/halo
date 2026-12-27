@@ -8,6 +8,39 @@ from .models import audio_energy
 
 log = logging.getLogger(__name__)
 
+SPECTRUM_BANDS = 96             # equal steps in pitch, bass first
+SPECTRUM_RANGE = (40., 16000.)
+SPECTRUM_DB = 32.               # a band this far under its recent loudest is dark
+SPECTRUM_NEAR = 8               # bands either side that a band is seen against
+SPECTRUM_CLEAR = .8             # how much further a note stands out from its neighbours than it is louder
+SPECTRUM_FORGET = 4.            # dB a second by which that loudest is forgotten
+SPECTRUM_DEPTH = 34.            # a band's loudest is never taken as further than this under the loudest band's
+
+
+class Spectrum:
+    """How loud each band is, 0 to 1, against the recent loudest around it: quiet songs and thin treble still fill it."""
+
+    def __init__(self, frequencies):
+        self.edges = np.geomspace(*SPECTRUM_RANGE, SPECTRUM_BANDS + 1)
+        # A band can be narrower than one bin down in the bass, so the running sum is read between bins.
+        self.ends = frequencies + (frequencies[1] - frequencies[0]) / 2
+        self.loudest = None
+        self.levels = np.zeros(SPECTRUM_BANDS)
+
+    def quiet(self):
+        self.levels = np.zeros(SPECTRUM_BANDS)
+
+    def process(self, power, elapsed):
+        inside = np.diff(np.interp(self.edges, self.ends, np.cumsum(power)))
+        db = 10. * np.log10(np.maximum(inside, 0.) + 1e-14)
+        beside = np.convolve(np.pad(db, SPECTRUM_NEAR, "edge"), np.full(2 * SPECTRUM_NEAR + 1, 1. / (2 * SPECTRUM_NEAR + 1)), "valid")
+        db = db + SPECTRUM_CLEAR * (db - beside)
+        fading = db if self.loudest is None else np.maximum(db, self.loudest - SPECTRUM_FORGET * elapsed)
+        self.loudest = np.maximum(fading, fading.max() - SPECTRUM_DEPTH)
+        around = np.lib.stride_tricks.sliding_window_view(np.pad(self.loudest, SPECTRUM_NEAR, "edge"), 2 * SPECTRUM_NEAR + 1)
+        against = .35 * self.loudest + .65 * around.max(axis=1)
+        self.levels = np.clip(1. + (db - against) / SPECTRUM_DB, 0., 1.) ** 1.4
+
 
 class AudioDynamics:
     """Volume-adaptive bass/percussion accents from a bounded local audio window.
@@ -26,6 +59,7 @@ class AudioDynamics:
         edges = (35, 90, 250, 700, 2000, 6000, 16000)
         self.band_bins = [(frequencies >= a) & (frequencies < b)
                           for a, b in zip(edges, edges[1:])]
+        self.spectrum = Spectrum(frequencies)
         self.tail = None
         self.previous_bands = None
         self.reference = self.slow_rms = self.slow_bass = 0.
@@ -57,6 +91,10 @@ class AudioDynamics:
         if len(self.tail) == self.size:
             spectrum = np.fft.rfft(self.tail * self.window[:, None], axis=0)
             power = np.mean(spectrum.real ** 2 + spectrum.imag ** 2, axis=1) * self.scale
+            if self.rms > noise_floor:
+                self.spectrum.process(power, elapsed)
+            else:
+                self.spectrum.quiet()
             bass = math.sqrt(float(np.sum(power[self.bass_bins])))
             bands = np.array([math.sqrt(float(np.sum(power[mask]))) for mask in self.band_bins])
             if self.previous_bands is not None and self.rms > noise_floor:
@@ -85,6 +123,8 @@ class AudioMeter:
         # The detector's raw hits, without the level's quiet bed (Momentum pushes on these).
         self.accent = 0.0
         self.raw_level = 0.0
+        # How loud each band is, bass first (Equalizer); None while nothing is heard.
+        self.bands = None
         self.error = ""
         self.stop_event = threading.Event()
         self.thread = threading.Thread(target=self.run, name="Halo output meter", daemon=True)
@@ -96,6 +136,7 @@ class AudioMeter:
                 self.level = 0.0
                 self.accent = 0.0
                 self.raw_level = 0.0
+                self.bands = None
                 self.stop_event.wait(.2)
                 continue
             try:
@@ -112,6 +153,7 @@ class AudioMeter:
                             samples = recorder.record(numframes=1024)
                             self.level = dynamics.process(samples)
                             self.accent = dynamics.accent
+                            self.bands = dynamics.spectrum.levels
                             self.raw_level = dynamics.rms
                             if self.listener is not None:
                                 self.listener(samples, 48000)
@@ -124,6 +166,7 @@ class AudioMeter:
                 self.level = 0
                 self.accent = 0
                 self.raw_level = 0
+                self.bands = None
                 self.error = "Audio output unavailable; using gentle motion."
                 self.stop_event.wait(3)
 

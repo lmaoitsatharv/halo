@@ -832,7 +832,7 @@ class ModeLibrary(QDialog):
         self.empty_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.empty_label.setWordWrap(True)
         left_layout.addWidget(self.scroll, 1)
-        left_layout.addWidget(self.empty_label)
+        left_layout.addWidget(self.empty_label, 1)      # in the cards' place, so the count stays at the top
         left.setMinimumWidth(280 if self.embedded else 310)
         self.splitter.addWidget(left)
 

@@ -18,7 +18,7 @@ from halo.room_menu import MenuEntry, RoomMenu, grouped
 from tests.test_mode_library_ui import LibraryController
 
 ROOMS = {
-    "Listening room": ["Listening room", "Cinema", "Flow", "Cassette", "Poster wall", "Gallery"],
+    "Listening room": ["Listening room", "Cinema", "Flow", "Cassette", "Poster wall"],
     "Lyrics only": ["Lyrics only", "Flow lyrics", "Reflection wallpaper"],
     "Scenes": ["Vinyl", "Horizon", "Deep space"],
 }
