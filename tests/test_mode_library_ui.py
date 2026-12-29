@@ -349,7 +349,7 @@ class ModeLibraryTests(unittest.TestCase):
     def test_immersive_and_light_preview_metadata_uses_the_current_song(self):
         self.open()
         from halo import mode_library
-        for identity in (("scenes", "studio"), ("scenes", "vinyl"), ("halo", "aurora")):
+        for identity in (("scenes", "studio"), ("scenes", "horizon"), ("halo", "aurora")):
             self.library.select_mode(find_mode(*identity), animate=False)
             with patch.object(mode_library, "_text", wraps=mode_library._text) as text:
                 self.library.selected_preview.grab()

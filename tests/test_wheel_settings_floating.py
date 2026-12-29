@@ -145,6 +145,7 @@ class WindowFeedbackTests(unittest.TestCase):
                             Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier, Qt.ScrollPhase.NoScrollPhase, False)
         QApplication.sendEvent(widget, event)
         self.app.processEvents()
+        QTest.qWait(40)                 # pages glide, so give one a few frames
 
     def page_of(self, widget):
         page = widget.parentWidget()

@@ -12,6 +12,7 @@ from .taskbar import allow_taskbar_reveal
 from .extra_lyrics import paint_lyric_mode
 from .filmed import FILMED
 from .room_light import mix
+from .wall_words import ROOMS as WALL_ROOMS, paint_wall_note, paint_wall_words
 from .lens import (COLUMN_SHARE, LENS_STRENGTH, MIN_CANVAS, lens_disabled, lens_geometry, magnification,
                    output_y, shared_lens, warp_source)
 from .lyric_rendering import (LYRIC_STYLES, WordTimeline, TypeCache, clamp, smooth, lyric_presence, BREAK_BLANK_STYLES,
@@ -372,8 +373,12 @@ class LyricCanvas(QWidget):
         c = self.controller
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         self._hit_rows = []
+        on_wall = self.scene_mode in WALL_ROOMS and self.mode != "floating"
         if not c.lyrics.lines:
-            self._empty(p)
+            if on_wall:
+                paint_wall_note(self, p, self.empty_text())
+            else:
+                self._empty(p)
             return
         position = c.position + c.offset / 1000
         lines = c.lyrics.lines
@@ -388,6 +393,9 @@ class LyricCanvas(QWidget):
         style = canonical_lyric_style(getattr(c, "lyric_style", "fisheye_visual"))
         index, word_index, fraction = self.timeline.display_at(
             c.lyrics.index_at(position), position)
+        if on_wall:
+            paint_wall_words(self, p, index, word_index, fraction, position)
+            return
         motion = self._clock()
         transition = self._advance(index, word_index, position, motion)
         # In the styles that framed a break with the lines either side, nobody singing means no words on screen.

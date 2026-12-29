@@ -12,12 +12,13 @@ from .fireflies import FIREFLY_HALO_IDS, FIREFLY_HALO_MODES, paint_fireflies
 from .glow_extras import EXTRA_HALO_MODES, extra_colour_function, extra_spill, paint_extra_details
 from .glow_field import FIELD_HALO_IDS, FIELD_HALO_MODES, paint_field_glow
 from .momentum import light_share, light_surge, momentum_strength
+from .orbit import paint_orbit
 from .storm import STORM_HALO_IDS, STORM_HALO_MODES, paint_storm
 
 
 HALO_MODES = (
     ("aura", "Aura", "A calm, continuous wash of your album colours."),
-    ("orbit", "Orbit", "A luminous comet flows around a two-colour rim."),
+    ("orbit", "Orbit", "Two lights, one in each colour, circle your screen."),
     ("wave", "Wave", "Silky ribbons of colour travel around the screen."),
     ("pulse", "Pulse", "Breathing light with strong music-driven blooms."),
     ("prism", "Prism", "A flowing spectrum inspired by your album palette."),
@@ -104,10 +105,7 @@ def _colour_function(c, mode, phase):
         if energy <= 1e-6:
             return QColor(0, 0, 0, 0)
         highlight = 1.
-        if mode == "orbit":
-            comet = math.exp(10 * (math.cos(2 * math.pi * (u - .43)) - 1))
-            highlight = .83 + .17 * comet
-        elif mode == "wave":
+        if mode == "wave":
             highlight = .87 + .13 * (.5 + .5 * math.sin(u * 2 * math.pi))
         # RGB / energy, alpha = energy reproduces requested RGB on black;
         # black cannot darken another desktop's pixels.
@@ -281,6 +279,9 @@ def paint_edge_glow(p, w, h, c):
         strength = intensity * momentum_strength(light_surge(c))
     else:
         strength = intensity * (.30 + .70 * beat if music else .78 if animation == "music" else 1.)
+    if mode == "orbit":
+        paint_orbit(p, w, h, c, phase, beat, music, strength)
+        return
     if mode == "equalizer":
         paint_equalizer(p, w, h, c, phase, strength)
         return
@@ -404,6 +405,10 @@ def paint_halo_preview(p, rect, c, mode=None, motion_time=None, *, motion_phase=
         fields["motion_phase"] = motion_phase
     elif motion_time is None and hasattr(c, "motion_phase"):
         fields["motion_phase"] = c.motion_phase
+    if fields["halo_mode"] == "orbit":
+        # Its lights are told by their shape, which the thin glow of a thumbnail would flatten to a line.
+        fields["glow_width"] = min(64., rect.height() * .23)
+        fields["rim_width"] = min(6., max(fields["rim_width"], rect.height() * .0095))
     preview = SimpleNamespace(**fields)
     p.save()
     p.translate(rect.topLeft())

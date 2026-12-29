@@ -12,11 +12,12 @@ from PySide6.QtCore import QObject, Signal, QTimer, Qt, QSettings, QLockFile, QT
 from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap, QCursor, QShortcut, QKeySequence, QActionGroup
 from PySide6.QtWidgets import (QApplication, QHBoxLayout, QLabel, QCheckBox, QSlider,
     QFileDialog, QSystemTrayIcon, QMenu, QMessageBox, QDialog, QVBoxLayout,
-    QListWidget, QPushButton, QPlainTextEdit)
+    QPushButton, QTextEdit)
 from . import __version__
 from .models import Track, Lyrics, parse_lrc, load_lrc, DEMO_LRC, FLOATING_SIZES
 from .spotify import SpotifyWorker
 from .lyrics import LyricsWorker
+from .lyric_sources import credit_html, default_sources
 from .lyric_store import LyricStore, recording_key, MAX_OFFSET_MS
 from .learned_timing import LearnedStore, merge
 from .word_timer import WordTimer
@@ -31,6 +32,7 @@ from .titlebar import (EXPANDED, TITLE_STRIP, WORKSPACE_FLAGS, strip_height, han
 from .positioning import PositionDialog
 from .mini_player import MINI_STYLES, MINI_STYLE_KEYS
 from .mini_styles import create_mini
+from .smooth_scroll import SmoothList
 from .wheel_guard import install as install_wheel_guard
 from .gallery import song_light, mix
 from . import theme
@@ -53,6 +55,7 @@ from .palette import PaletteTransition, valid_colour, readable_accent, envelope,
 from .liquid import Tide, water_rate
 from .fireflies import Swarm, firefly_rate
 from .momentum import Momentum
+from .orbit import shutdown_orbit_renderer
 from .backgrounds import (BACKGROUND_DEFAULTS, BACKGROUND_PRESETS, BACKGROUND_RANGES,
                           validate_background_file)
 
@@ -227,7 +230,7 @@ class Controller(QObject):
         self.audio = AudioMeter()
         self.audio.listener = self._hear_output
         self.lyrics_thread = QThread()
-        self.lyrics_worker = LyricsWorker()
+        self.lyrics_worker = LyricsWorker(default_sources())
         self.lyrics_worker.moveToThread(self.lyrics_thread)
         self.requestLyrics.connect(self.lyrics_worker.fetch)
         self.requestChoices.connect(self.lyrics_worker.list_choices)
@@ -838,6 +841,7 @@ class Controller(QObject):
         shutdown_lens()
         shutdown_field_renderer()
         shutdown_eclipse_renderer()
+        shutdown_orbit_renderer()
         shutdown_storm_renderer()
         shutdown_equalizer_renderer()
         shutdown_water_renderer()
@@ -861,11 +865,11 @@ class LyricChoiceDialog(QDialog):
         self.status.setTextFormat(Qt.TextFormat.PlainText)
         self.status.setWordWrap(True)
         layout.addWidget(self.status)
-        self.choices = QListWidget()
+        self.choices = SmoothList()
         self.choices.setAccessibleName("Matching lyric recordings")
         self.choices.currentRowChanged.connect(self.preview_choice)
         layout.addWidget(self.choices, 1)
-        self.preview = QPlainTextEdit()
+        self.preview = QTextEdit()         # QPlainTextEdit can only scroll by whole lines
         self.preview.setReadOnly(True)
         self.preview.setAccessibleName("Selected lyric text preview")
         self.preview.setMaximumHeight(150)
@@ -896,6 +900,8 @@ class LyricChoiceDialog(QDialog):
                 seconds = max(0, round(item.get("duration", 0)))
                 duration = f"{seconds // 60}:{seconds % 60:02}"
                 timing = "Word timed" if item.get("word_synced") else "Line timed" if item.get("timed") else "No timed lyrics"
+                if item.get("credit"):
+                    timing += f" · {item['credit']['source']}"
                 self.choices.addItem(f"{item.get('title', '')}\n{item.get('artist', '')} · {item.get('album') or 'Album not supplied'} · {duration} · {timing}")
             if ids:
                 self.choices.setCurrentRow(0)
@@ -939,8 +945,8 @@ class MainWindow(DesktopBackdrop):
         # The taskbar and Alt+Tab say "Halo"; the window itself shows no title (see titlebar.py).
         self.setWindowTitle("Halo")
         self.setWindowIcon(make_icon())
-        # Scrolling a page scrolls it; sliders and dropdowns take the wheel only once clicked.
-        self.wheel_guard = install_wheel_guard(self)
+        # Scrolling a page scrolls it, smoothly; sliders and dropdowns take the wheel only once clicked.
+        self.wheel_guard = install_wheel_guard(self, lambda: controller.reduced_motion)
         # Settings shows the update state, so the service exists before the pages are built.
         self.updates = UpdateService(controller, parent=self)
         self.update_prompt = None
@@ -1078,7 +1084,8 @@ class MainWindow(DesktopBackdrop):
         if appearance != self._appearance:
             self._appearance = appearance
             theme.follow(appearance)
-        theme.apply(theme.resolve(appearance))
+        if theme.apply(theme.resolve(appearance)) and hasattr(self, "lyrics_badge"):
+            self.refresh_lyrics()       # a credit's links carry their colour in the text
         # Windows' keys sit on the wall: dark keys on the light wall, light keys after hours.
         redraw_title_strip(self)
 
@@ -1227,8 +1234,9 @@ class MainWindow(DesktopBackdrop):
 
     def open_settings(self):
         # Lighting, Lyrics and Immersive are sections of Settings too; the Settings key always goes to General.
-        if (self.current_page == "settings" and not self._immersive_active()
-                and getattr(self.settings_dialog, "section", "general") == "general"):
+        there = (self.current_page == "settings" and not self._immersive_active()
+                 and getattr(self.settings_dialog, "section", "general") == "general")
+        if there:
             self.reopen()
             self.sync_navigation()
         else:
@@ -1238,7 +1246,7 @@ class MainWindow(DesktopBackdrop):
             version = self.updates.release.version
             if self._update_dot_shown != version:
                 self._update_dot_shown = version
-                self.settings_dialog.show_updates()
+                self.settings_dialog.show_updates(glide=there)
 
     def open_settings_section(self, section="general"):
         if self._immersive_active():
@@ -1303,16 +1311,21 @@ class MainWindow(DesktopBackdrop):
         self.player_title.setText(self.c.track.title)
         self.player_artist.setText(self.c.track.artist)
         source = self.c.track.source or "Your player"
-        self.album_label.setText(self.c.track.album or (f"{source} · music in colour" if self.c.track.connected else "Music in colour"))
-        self.badge.setText("Visual demo" if self.c.demo else
-                           (f"{source} connected" if self.c.track.connected else "Waiting for music"))
-        self.status_dot.set_state("demo" if self.c.demo else "connected" if self.c.track.connected else "waiting")
+        self.album_label.setText(self.c.track.album)
+        self.album_label.setVisible(bool(self.c.track.album))
+        # Which player it is, once there is one; the title already says when Halo is waiting.
+        playing_from = self.c.track.connected and not self.c.demo
+        self.badge.setText(source if playing_from else "")
+        self.badge.setAccessibleName(f"Playing from {source}" if playing_from else "")
+        self.badge.setVisible(playing_from)
+        self.status_dot.setVisible(playing_from)
         self.play.setText("Ⅱ" if self.c.track.playing else "▶")
         for item in [self.play, self.previous, self.next, self.progress]:
             item.setEnabled(self.c.track.connected)
         self.share_button.setEnabled(self.c.track.connected)
         self.demo_button.setText("Back to your music" if self.c.demo else "Try the visual demo")
         self.demo_button.setVisible(self.c.demo or not self.c.track.connected)
+        self.listening_page.fit_label()
         self.immersive.refresh()
         if self.mini_player is not None:
             self.mini_player.refresh()
@@ -1338,7 +1351,8 @@ class MainWindow(DesktopBackdrop):
             status = "Service unavailable"
         else:
             status = "No synced lyrics"
-        self.lyrics_badge.setText(status)
+        # Some sources ask for their name, linked, beside the lyrics they gave.
+        self.lyrics_badge.setText((not self.c.demo and credit_html(self.c.lyrics, theme.hexc("#55625e").name())) or status)
         self.lyrics_badge.setToolTip(message)
         self.retry_button.setEnabled(self.c.track.connected and not self.c.demo)
 
@@ -1415,6 +1429,7 @@ class MainWindow(DesktopBackdrop):
             return
         self._light_key, self._light_at = key, now
         rect = self.spotlight_bounds(centre, radius).toAlignedRect().adjusted(-2, -2, 2, 2)
+        self.museum_label.follow_light()
         self.update(rect if self._light_rect is None else rect.united(self._light_rect))
         self._light_rect = rect
 

@@ -53,8 +53,8 @@ QScrollBar::handle:vertical { background: rgba(28,42,38,70); border-radius: 4px;
 QScrollBar::handle:vertical:hover { background: rgba(28,42,38,120); }
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
 QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }
-QLineEdit, QPlainTextEdit, QListWidget { color: #1c2a26; background: #ffffff; border: 1px solid rgba(28,42,38,50); border-radius: 10px; padding: 9px; selection-background-color: #bfe0d2; selection-color: #1c2a26; }
-QLineEdit:focus, QPlainTextEdit:focus, QListWidget:focus { border: 2px solid #2f7d6d; }
+QLineEdit, QPlainTextEdit, QTextEdit, QListWidget { color: #1c2a26; background: #ffffff; border: 1px solid rgba(28,42,38,50); border-radius: 10px; padding: 9px; selection-background-color: #bfe0d2; selection-color: #1c2a26; }
+QLineEdit:focus, QPlainTextEdit:focus, QTextEdit:focus, QListWidget:focus { border: 2px solid #2f7d6d; }
 QListWidget::item { padding: 10px; border-radius: 7px; }
 QListWidget::item:selected { background: #dcebe3; color: #1c2a26; }
 QMenu { background: #ffffff; color: #1c2a26; border: 1px solid rgba(28,42,38,60); padding: 6px; }

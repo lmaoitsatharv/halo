@@ -1,7 +1,7 @@
 """Conservative recording identity and presentation for the lyrics catalogue."""
 import math
 import re
-from .models import eligible_match, normalize_name
+from .models import eligible_match, normalize_name, normalize_title
 
 MAX_METADATA_CHARS = 2000
 
@@ -40,7 +40,53 @@ def version_labels(title, album=""):
     return frozenset(name for name, pattern in _VERSIONS.items() if re.search(pattern, text, re.I))
 
 
-def recording_match(record, track):
+# Words a catalogue adds to a title without changing the recording: the film it is from,
+# who else sings on it, or that it was remastered.
+_TITLE_NOTES = r"(?:from|feat\.?|ft\.?|featuring|with)\b|(?:\d{4}\s+)?(?:digital(?:ly)?\s+)?remaster(?:ed)?\b"
+_CREDIT_BREAKS = re.compile(r"\s*[,;&/、]\s*|\s+(?:feat\.?|ft\.?|featuring|with|and|x)\s+", re.I)
+RELAXED_SECONDS = 2
+
+
+def plain_title(title):
+    """The song's own name, without a note about its film, its guests or a remaster."""
+    text = re.sub(r"\s*[\[(]\s*(?:" + _TITLE_NOTES + r")[^\[\]()]*[\])]", "", title, flags=re.I)
+    text = re.sub(r"\s+[–—-]\s+(?:" + _TITLE_NOTES + r").*$", "", text, flags=re.I)
+    return text.strip() or title
+
+
+def credited_names(artist):
+    names = (normalize_name(name) for name in _CREDIT_BREAKS.split(artist.lstrip("\ufeff")))
+    return list(dict.fromkeys(name for name in names if name))
+
+
+def first_credit(artist):
+    """The lead artist as written, for a search that lists one name."""
+    return next((name.strip() for name in _CREDIT_BREAKS.split(artist) if name.strip()), artist)
+
+
+def same_credits(one, other):
+    """True when one credit list is inside the other, or they share two or more artists."""
+    one, other = set(credited_names(one)), set(credited_names(other))
+    shared = one & other
+    return bool(shared) and (len(shared) >= 2 or len(shared) == min(len(one), len(other)))
+
+
+def _relaxed_match(record, track):
+    """The same song when two catalogues list its artists or its film differently.
+
+    Fewer words have to agree, so the length has to agree more closely, and must be known.
+    """
+    title, artist = record.get("trackName"), record.get("artistName")
+    if not isinstance(title, str) or not isinstance(artist, str):
+        return False
+    duration = float(record.get("duration"))
+    wanted = normalize_title(plain_title(track.title))
+    return (bool(wanted) and math.isfinite(duration) and track.duration > 0
+            and abs(duration - track.duration) <= RELAXED_SECONDS
+            and normalize_title(plain_title(title)) == wanted and same_credits(artist, track.artist))
+
+
+def recording_match(record, track, relaxed=False):
     """Every lookup route must pass the same artist/title/duration/version gate."""
     try:
         if not isinstance(record, dict):
@@ -56,11 +102,15 @@ def recording_match(record, track):
             return False
         if isinstance(record, dict) and isinstance(record.get("duration"), bool):
             return False
-        return (eligible_match(record, track)
+        return ((eligible_match(record, track) or (relaxed and _relaxed_match(record, track)))
                 and version_labels(record.get("trackName"), record.get("albumName"))
                 == version_labels(track.title, track.album))
     except (TypeError, ValueError, OverflowError):
         return False
+
+
+# LRCLIB's ids are bare numbers; every other source's carry its name.
+_SOURCE_ID = re.compile(r"unison:[1-9][0-9]{0,17}|lrc\.red:[A-Z0-9]{12}")
 
 
 def record_id(record):
@@ -68,6 +118,8 @@ def record_id(record):
     if isinstance(value, bool):
         return ""
     text = str(value)
+    if _SOURCE_ID.fullmatch(text):
+        return text
     return text if text.isascii() and text.isdecimal() and 0 < len(text) <= 18 and int(text) > 0 else ""
 
 
@@ -88,4 +140,5 @@ def candidate_metadata(record, lyrics):
             "album": clean("albumName"), "duration": float(record["duration"]),
             "timed": bool(lyrics.lines),
             "word_synced": any(bool(getattr(line, "words", ())) for line in lyrics.lines),
-            "preview": " / ".join(line.text for line in lyrics.lines[:2])[:200]}
+            "preview": " / ".join(line.text for line in lyrics.lines[:2])[:200],
+            **({"credit": record["credit"]} if isinstance(record.get("credit"), dict) else {})}

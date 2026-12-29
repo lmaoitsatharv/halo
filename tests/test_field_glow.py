@@ -362,7 +362,8 @@ class SharedFieldTests(unittest.TestCase):
 class SameSettingsSameBrightnessTests(unittest.TestCase):
     """Neon and Liquid share the halo settings, so they share its brightness."""
 
-    EXISTING = ("aura", "orbit", "wave", "pulse", "prism")
+    # The lights that fill the whole rim. Orbit is two lights with only a thin line between them.
+    EXISTING = ("aura", "wave", "pulse", "prism")
 
     @staticmethod
     def light(mode, primary, secondary, **settings):

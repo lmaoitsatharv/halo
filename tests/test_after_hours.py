@@ -1,5 +1,6 @@
 """After hours: the dark wall, the Appearance setting, the lit mini player case, and cards on either wall."""
 from pathlib import Path
+import re
 import tempfile
 import unittest
 
@@ -13,6 +14,7 @@ from halo.app import Controller, MainWindow
 from halo.gallery import (WALL, CARD, INK, INK_SOFT, INK_MUTED, FOCUS, ACCENT_INK, ON_INK, HANDSET_INK, HANDSET_MUTED,
                           contrast, luminance, ink_accent)
 from halo.glass import icon
+from halo.models import LyricLine, Lyrics
 from halo.share_card import render_share_card, CARD_SIZE
 
 
@@ -160,7 +162,7 @@ class AppearanceWindowTests(unittest.TestCase):
         self.c.set("appearance", "dark")
         self.assertTrue(theme.is_dark())
         self.assertIn("#e6ece6", QApplication.instance().styleSheet())
-        self.assertIn("#93a29c", self.window.album_label.styleSheet())
+        self.assertIn("#b6c3bc", self.window.album_label.styleSheet())
         self.assertEqual(self.c.settings.value("appearance"), "dark")
         dark_shot = self.window.grab().toImage()
         self.assertLess(lightness(dark_shot, dark_shot.width() - 30, dark_shot.height() // 2), 60)
@@ -168,6 +170,18 @@ class AppearanceWindowTests(unittest.TestCase):
         self.assertFalse(theme.is_dark())
         light_shot = self.window.grab().toImage()
         self.assertGreater(lightness(light_shot, light_shot.width() - 30, light_shot.height() // 2), 170)
+
+    def test_a_lyrics_credit_stays_readable_in_either_light(self):
+        self.c.demo = False
+        self.c.lyrics = Lyrics([LyricLine(1, "First"), LyricLine(5, "Second")])
+        self.c.lyrics.selected_record = {"credit": {"source": "lrc.red", "url": "https://lrc.red/s/AAAAA0000002"}}
+        self.window.refresh_lyrics()
+        for light in ("light", "dark", "light"):
+            self.c.set("appearance", light)
+            text = self.window.lyrics_badge.text()
+            self.assertIn("Lyrics from lrc.red", text)
+            colour = re.search(r"color: (#[0-9a-f]{6})", text)[1]
+            self.assertGreaterEqual(contrast(QColor(colour), WALL), 4.5, light)
 
     def test_other_settings_never_flip_the_light(self):
         self.c.set("reduced_motion", True)

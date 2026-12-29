@@ -10,10 +10,11 @@ from PySide6.QtGui import QColor, QImage, QFocusEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
+from halo import theme
 from halo.app import Controller, MainWindow
 from halo.gallery import (WALL, CARD, INK, INK_SOFT, INK_MUTED, HANDSET, HANDSET_INK, HANDSET_MUTED,
                           contrast, spotlight_colour, ink_accent, shadow_image, NavTile)
-from halo.models import Lyrics, LyricLine, LyricWord
+from halo.models import Lyrics, LyricLine, LyricWord, Track
 from halo.share_card import render_share_card, fit_lettering, default_file_name, CARD_SIZE
 from halo.wall import wall_lines, line_words, sung_word
 
@@ -355,6 +356,86 @@ class GalleryWindowTests(unittest.TestCase):
         self.c.track = replace(self.c.track, title="A third song")
         self.c.trackChanged.emit()
         self.assertFalse(label.turning())
+
+    def play(self, **changes):
+        self.c.demo = False
+        self.c.track = Track(**{**dict(title="Perfect", artist="Ed Sheeran", album="Divide", duration=200, position=1,
+                                       playing=True, connected=True, artwork=cover_bytes("#2f9fd8"), source="Spotify"), **changes})
+        self.c.palette_initialized = False
+        self.c.update_palette()
+        self.c.trackChanged.emit()
+        QTest.qWait(20 if self.c.reduced_motion else 560)
+
+    def test_the_song_card_is_as_wide_as_its_words_and_never_wider_than_the_lyric(self):
+        self.window.navigate("listening")
+        self.play()
+        label, page = self.window.museum_label, self.window.listening_page
+        short = label.width()
+        self.play(title="A considerably longer song name")
+        self.assertGreater(label.width(), short)
+        self.play(title="A name that simply does not stop " * 6, artist="Somebody, " * 30, album="Collected " * 20)
+        self.assertLessEqual(label.card_rect().width(), page.lyrics.width())
+        self.assertTrue(self.window.title.text().endswith("…"))
+        self.assertEqual(self.window.title.toolTip(), self.c.track.title)
+        for name, words in (("title", self.window.title), ("artist", self.window.artist), ("album", self.window.album_label)):
+            self.assertTrue(label.card_rect().toRect().contains(words.geometry()), name)
+        self.assertLessEqual(self.window.title.geometry().bottom(), self.window.artist.geometry().top())
+        self.assertLessEqual(self.window.artist.geometry().bottom(), self.window.album_label.geometry().top())
+
+    def test_the_song_card_says_only_what_it_knows(self):
+        self.window.navigate("listening")
+        w = self.window
+        self.play(source="Brave", album="")
+        self.assertEqual((w.badge.text(), w.badge.isHidden(), w.album_label.isHidden()), ("Brave", False, True))
+        self.assertLess(w.status_dot.x(), 60)       # with no album the player takes the left of the foot
+        self.c.track = Track()
+        self.c.trackChanged.emit()
+        self.assertTrue(w.badge.isHidden() and w.status_dot.isHidden() and w.album_label.isHidden())
+        self.assertFalse(w.demo_button.isHidden())
+
+    def test_the_song_card_eases_to_its_new_width_and_jumps_with_reduced_motion(self):
+        self.window.navigate("listening")
+        self.play()
+        label = self.window.museum_label
+        before = label.width()
+        self.c.track = replace(self.c.track, title="A considerably longer song name")
+        self.c.trackChanged.emit()
+        self.assertLess(label.width(), label.target_width)
+        self.assertEqual(label.content.width(), label.target_width)
+        QTest.qWait(560)
+        after = label.width()
+        self.assertEqual(after, label.target_width)
+        self.assertGreater(after, before)
+        self.c.set("reduced_motion", True)
+        self.c.track = replace(self.c.track, title="Perfect")
+        self.c.trackChanged.emit()
+        self.assertEqual(label.width(), before)
+
+    def test_the_song_card_reads_under_every_light(self):
+        """The card is clear, so the wall's light is behind the words: check what is really painted there."""
+        self.window.navigate("listening")
+        self.c.set("reduced_motion", True)
+        label = self.window.museum_label
+        try:
+            for dark, size in ((False, (1280, 800)), (True, (1280, 800)), (False, (960, 640)), (True, (960, 640))):
+                theme.apply(dark)
+                self.window.resize(*size)
+                for colour in ("#ff2020", "#ffd800", "#30ff60", "#20e0ff", "#3040ff", "#ff40d0", "#ffffff", "#808080"):
+                    self.play(artwork=cover_bytes(colour))
+                    label.content.hide()
+                    try:
+                        picture = self.window.grab().toImage()
+                    finally:
+                        label.content.show()
+                    ratio = picture.devicePixelRatio()
+                    origin = label.mapTo(self.window, label.card_rect().topLeft().toPoint())
+                    for y in (30, 80, round(label.card_rect().height()) - 26):
+                        for x in range(24, 260, 12):
+                            ground = picture.pixelColor(round((origin.x() + x) * ratio), round((origin.y() + y) * ratio))
+                            ink = INK if y == 30 else INK_SOFT
+                            self.assertGreaterEqual(contrast(ink, ground), 4.5, (dark, size, colour, x, y, ground.name()))
+        finally:
+            theme.apply(False)
 
     def test_wall_lettering_paints_every_state(self):
         canvas = self.window.canvas

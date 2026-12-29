@@ -11,7 +11,7 @@ from PySide6.QtCore import QBuffer, QIODevice, QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtWidgets import QApplication
 
-from halo import room_light, scene_rooms
+from halo import room_light, scene_rooms, vinyl, vinyl_light
 from halo.immersive import IMMERSIVE_SCENES, Immersive
 from halo.mode_catalog import BASE_MODE_KEYS
 from halo.models import Track
@@ -100,12 +100,34 @@ class RoomLayoutTests(unittest.TestCase):
                         self.assertGreaterEqual(rect.left(), 0)
                         self.assertGreaterEqual(rect.top(), 65)
                         self.assertLess(rect.right(), width)
-                        self.assertLess(rect.bottom(), height - 120)
+                        if "player" in layout and key not in ("canvas", "status"):
+                            self.assertFalse(rect.intersects(layout["player"]), key)       # beside the bar, not above it
+                        else:
+                            self.assertLess(rect.bottom(), height - 120)
                     for key in set(parts) - {"canvas", "status"}:
                         self.assertFalse(layout[key].intersects(layout["canvas"]), key)
                     self.assertGreaterEqual(layout["canvas"].height(), 160)
                     canvases.add(tuple(layout["canvas"].getRect()))
             self.assertEqual(len(canvases), len(ROOMS))
+
+    def test_the_song_stands_in_the_corner_level_with_the_bar(self):
+        for scene in ("horizon", "deep_space"):
+            for width, height in ((800, 580), *SIZES, (1366, 768), (3440, 1440)):
+                with self.subTest(scene=scene, size=(width, height)):
+                    layout = extra_scene_layout(scene, width, height)
+                    cover, bar = layout["cover"], layout["player"]
+                    self.assertEqual(cover.left(), max(28, min(64, width // 25)))
+                    self.assertEqual(cover.top() + cover.height() // 2, bar.top() + 39)     # the middle of its glass
+                    for key in ("song", "artist", "album"):
+                        self.assertGreater(layout[key].left(), cover.right())
+                        self.assertGreaterEqual(layout[key].width(), 138)
+                        self.assertLess(layout[key].right() + 12, bar.left())
+                        self.assertTrue(bar.top() <= layout[key].top() and layout[key].bottom() <= bar.bottom() - 8)
+                    self.assertLess(bar.right(), width - 24)
+                    self.assertGreaterEqual(bar.width(), 520)
+                    if width >= 1500:
+                        # Room for both: the bar is the one every other room has.
+                        self.assertEqual((bar.width(), bar.left()), (940, (width - 940) // 2))
 
     def test_flow_lyrics_is_just_the_words_across_the_middle(self):
         for width, height in SIZES:
@@ -124,39 +146,23 @@ class RoomLayoutTests(unittest.TestCase):
                 self.assertLessEqual(canvas.width(), 1160)
                 self.assertEqual((canvas.top(), canvas.bottom()), (flow["canvas"].top(), flow["canvas"].bottom()))
 
-    def test_the_turntable_runs_off_the_corner_and_stays_left_of_the_words(self):
-        for width, height in SIZES:
+    def test_the_vinyl_room_shows_all_of_its_things_in_every_window(self):
+        for width, height in (*SIZES, (800, 580), (1366, 768), (1200, 1200), (3440, 1440), (5120, 1440)):
             with self.subTest(size=(width, height)):
-                stage = scene_rooms._vinyl_stage(width, height)
-                radius, centre, deck = stage.radius, stage.centre, stage.deck
-                layout = extra_scene_layout("vinyl", width, height)
-                self.assertTrue(layout["paints_cover"])
-                self.assertNotIn("credits", layout)
-                # Close up: the deck runs off the left and bottom edges, the record off the bottom.
-                self.assertLess(deck.left(), 0)
-                self.assertGreater(deck.bottom(), height)
-                self.assertGreater(centre.y() + radius, height)
-                # The deck, the tonearm's counterweight and the record all stay left of the words.
-                reach = max(deck.right(), stage.pivot.x() + radius * .3, centre.x() + radius * 1.035)
-                self.assertLess(reach, layout["canvas"].left())
-                # The speed keys stay on screen, and the record sits below the sleeve and credits.
-                for key in stage.speed_keys:
-                    self.assertLess(key.bottom(), height)
-                    self.assertLess(key.right(), deck.right())
-                self.assertGreater(deck.top(), layout["album"].bottom())
-
-    def test_the_sleeve_shows_the_whole_cover_beside_the_deck(self):
-        for width, height in SIZES:
-            with self.subTest(size=(width, height)):
-                stage = scene_rooms._vinyl_stage(width, height)
-                layout = extra_scene_layout("vinyl", width, height)
-                sleeve = QRectF(layout["cover"])
-                self.assertEqual(sleeve, stage.sleeve.toRect().toRectF())
-                self.assertAlmostEqual(sleeve.width(), sleeve.height(), delta=1)
-                # At most a sliver of the sleeve is tucked under the deck.
-                self.assertLess(max(0., sleeve.bottom() - stage.deck.top()), sleeve.height() * .12)
+                seen, layout = vinyl.view(width, height), extra_scene_layout("vinyl", width, height)
+                self.assertAlmostEqual(seen.width() / seen.height(), width / height, places=6)
+                # Nothing beyond what was traced, and the sleeve, the frame's foot, the lamp and the note all inside.
+                left, top, right, bottom = vinyl_light.VIEW
+                self.assertTrue(QRectF(QPointF(left, top), QPointF(right, bottom)).adjusted(-.01, -.01, .01, .01).contains(seen))
+                for corner in (*vinyl.SLEEVE, *vinyl.NOTE, *(vinyl.PRINT[2:] if width < 3 * height else ())):
+                    self.assertTrue(seen.contains(corner), corner)
+                self.assertTrue(layout["paints_cover"] and layout["paints_credits"])
+                # The words are on the wall over the sleeve and left of the frame; the song's name is on the note.
+                self.assertLess(layout["canvas"].bottom(), layout["cover"].top())
+                scale = width / seen.width()
+                self.assertLess(layout["canvas"].right(), (vinyl.PRINT[3].x() - seen.left()) * scale - 40 * scale)
                 for key in ("song", "artist", "album"):
-                    self.assertGreater(layout[key].left(), sleeve.right())
+                    self.assertGreater(layout[key].left(), layout["canvas"].right())
 
     def test_the_horizon_sun_never_rises_into_the_line_being_sung(self):
         for width, height in SIZES:
@@ -199,22 +205,25 @@ class RoomPaintingTests(unittest.TestCase):
                 self.assertEqual(none, digest(render(scene, controller(reduced=True, artwork=b"not an image"))))
 
     def test_vinyl_tonearm_follows_the_song_from_the_outer_groove_inwards(self):
-        stage = scene_rooms._vinyl_stage(1536, 864)
-        radius, centre, pivot = stage.radius, stage.centre, stage.pivot
-        distances = []
-        for fraction in (0., .5, 1.):
-            reach = radius * (.93 - .5 * fraction)
-            needle = scene_rooms._stylus(centre, radius, pivot, reach, radius)
-            self.assertAlmostEqual(math.hypot(needle.x() - centre.x(), needle.y() - centre.y()), reach, delta=.5)
-            self.assertAlmostEqual(math.hypot(needle.x() - pivot.x(), needle.y() - pivot.y()), radius, delta=.5)
-            distances.append(reach)
-        self.assertEqual(distances, sorted(distances, reverse=True))
+        angles = [vinyl.arm_angle(fraction) for fraction in np.linspace(0, 1, 9)]
+        self.assertEqual(angles, sorted(angles, reverse=angles[0] > angles[-1]))
+        self.assertGreater(abs(angles[-1] - angles[0]), math.radians(15))
         start = digest(render("vinyl", controller(reduced=True, position=0)))
         end = digest(render("vinyl", controller(reduced=True, position=90)))
         self.assertNotEqual(start, end)
 
+    def test_the_arm_is_lifted_to_another_place_and_rests_while_nothing_plays(self):
+        arm = vinyl.Arm()
+        self.assertEqual(arm.look(.6, False, 10.), (.6, 0.))
+        self.assertEqual(arm.look(.61, False, 10.1), (.61, 0.))         # with the song it only drifts in
+        self.assertEqual(arm.look(0., False, 11.)[0], .61)
+        at, lifted = arm.look(0., False, 11.4)
+        self.assertTrue(0. < at < .61 and lifted > .9)
+        self.assertEqual(arm.look(0., False, 14.), (0., 0.))
+        self.assertEqual(arm.look(.9, True, 14.1), (.9, 0.))            # paused, or with Reduce motion: straight there
+
     def test_the_record_turns_slowly_once_every_seven_and_a_half_seconds(self):
-        self.assertEqual(scene_rooms.RPM, 8)
+        self.assertEqual(vinyl.RPM, 8)
         art = original_art()
         start = digest(render("vinyl", controller(artwork=art), phase=3))
         self.assertNotEqual(start, digest(render("vinyl", controller(artwork=art), phase=4)))
@@ -435,7 +444,7 @@ class ImmersiveRoomTests(unittest.TestCase):
         self.window.deleteLater()
         self.app.processEvents()
 
-    def test_rooms_place_the_real_widgets_and_vinyl_paints_its_own_label(self):
+    def test_rooms_place_the_real_widgets_and_vinyl_paints_its_own(self):
         for scene in ROOMS:
             self.c.set("immersive_mode", scene)
             for width, height in ((960, 640), (1920, 1080)):
@@ -444,9 +453,15 @@ class ImmersiveRoomTests(unittest.TestCase):
                     self.window._arrange()
                     layout = extra_scene_layout(scene, width, height)
                     self.assertEqual(self.window.canvas.geometry(), layout["canvas"])
+                    if "player" in layout:
+                        self.assertEqual(self.window.player.geometry(), layout["player"])
+                        self.assertEqual(self.window.cover.x(), self.window.header.x())
+                        self.assertGreater(self.window.progress.width(), 200)
+                    else:
+                        self.assertEqual(self.window.player.width(), min(940, width - 2 * self.window.header.x()))
                     self.assertEqual(self.window.cover.isVisible(), scene not in ("cassette", "vinyl", "poster_wall", "flow_lyrics", "water"))
                     for label in (self.window.title, self.window.artist, self.window.album):
-                        self.assertEqual(label.isVisible(), scene not in ("flow_lyrics", "water"))
+                        self.assertEqual(label.isVisible(), scene not in ("flow_lyrics", "vinyl", "water"))
                     self.assertLess(self.window.canvas.geometry().bottom(), self.window.player.geometry().top())
                     self.assertEqual(self.window.scene_caption.text(), SCENE_CAPTIONS[scene])
                     self.assertFalse(self.window.scene_caption.isVisible())
@@ -480,6 +495,8 @@ class ImmersiveRoomTests(unittest.TestCase):
         self.window.resize(480, 300)
         def picture():
             self.window.grab()
+            self.window.grab()
+            vinyl.settle()          # its fine picture follows the first one
             image = self.window.grab().toImage().convertToFormat(QImage.Format.Format_RGB32)
             return np.frombuffer(image.constBits(), np.uint8).reshape(image.height(), image.width(), 4)[..., :3].astype(int)
         for scene, _, _ in IMMERSIVE_SCENES:

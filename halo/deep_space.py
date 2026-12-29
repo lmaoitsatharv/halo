@@ -65,18 +65,12 @@ def _unit(vector):
 # --- the layout ----------------------------------------------------------------------------
 
 def space_layout(w, h, margin, top, bottom):
-    """The words in the dark sky on the left, the song's credits small under them; the planet has the rest."""
+    """The words in the dark sky on the left; the planet has the rest. The room adds the song in the corner."""
     def rect(x, y, width, height):
         return QRect(round(x), round(y), max(1, round(width)), max(1, round(height)))
-    credit_y = bottom - 52
-    width = min(w * .40, 440)
     return {
-        "cover": rect(margin + 6, credit_y, 48, 48),
-        "canvas": rect(margin, top + 2, w * .60 - margin, credit_y - top - 22),
-        "song": rect(margin + 68, credit_y, width, 19),
-        "artist": rect(margin + 68, credit_y + 21, width, 16),
-        "album": rect(margin + 68, credit_y + 38, width, 14),
-        "status": rect(w - margin - 210, credit_y + 30, 210, 18),
+        "canvas": rect(margin, top + 2, w * .60 - margin, bottom - top - 74),
+        "status": rect(w - margin - 210, bottom - 22, 210, 18),
         "alignment": "left",
     }
 

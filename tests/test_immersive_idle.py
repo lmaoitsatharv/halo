@@ -162,7 +162,7 @@ class ImmersiveIdleTests(unittest.TestCase):
         self.fast_idle()
         QTest.qWait(160)
         self.assert_chrome(False)
-        self.controller.set("immersive_mode", "vinyl")
+        self.controller.set("immersive_mode", "horizon")
         self.assert_chrome(True)
         QTest.qWait(70)
         self.assert_chrome(True)

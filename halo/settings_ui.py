@@ -1,6 +1,7 @@
 """A native settings studio with real, isolated rendering previews."""
 import math
 import time
+from contextlib import nullcontext
 from dataclasses import replace
 from pathlib import Path
 from PySide6.QtCore import (Qt, QRectF, QPointF, QSize, Property, QTimer,
@@ -35,6 +36,7 @@ from .mini_player import MINI_STYLES
 from .updates import AUTO_UPDATE_HINT
 from .scene_extras import COMPACT_CREDITS, extra_scene_layout, paint_extra_scene
 from .scene_rooms import paint_backdrop
+from .smooth_scroll import SmoothArea, gliding
 
 
 STUDIO_STYLE = """
@@ -563,7 +565,7 @@ class PreviewScreen(QWidget):
                 self.cover(p, QRectF(layout["cover"]))
             self.lyrics(p, QRectF(layout["canvas"]), scene, alignment=layout["alignment"])
             compact = scene in COMPACT_CREDITS
-            credits = () if words_only else (
+            credits = () if words_only or layout.get("paints_credits") else (
                 ("song", self.c.track.title if self.c.track.connected else "Your favourite record", 14 if compact else 22),
                 ("artist", self.c.track.artist if self.c.track.connected else "In your own atmosphere", 11 if compact else 16),
                 ("album", self.c.track.album or "Sound in colour", 10 if compact else 12))
@@ -830,7 +832,7 @@ class SettingsStudio(QDialog):
         self.sync()
 
     def page(self):
-        scroll = QScrollArea()
+        scroll = SmoothArea()
         scroll.setWidgetResizable(True)
         scroll.viewport().setObjectName("studioViewport")
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -1263,16 +1265,22 @@ class SettingsStudio(QDialog):
         service.changed.connect(self.sync_updates)
         self.sync_updates()
 
-    def show_updates(self):
-        """Scroll General to the Updates group, title included: where the Settings key's update dot leads."""
+    def show_updates(self, glide=False):
+        """Scroll General to the Updates group, title included: where the Settings key's update dot leads.
+
+        A page that is only now opening opens there; one already in view glides there.
+        """
         group = getattr(self, "updates_group", None)
         scroll = group.parentWidget() if group is not None else None
         while scroll is not None and not isinstance(scroll, QScrollArea):
             scroll = scroll.parentWidget()
         if scroll is None:
             return
+        def reveal():
+            with gliding(scroll) if glide else nullcontext():
+                scroll.ensureWidgetVisible(group, 0, 48)
         # After the page has its size: it may have only just been shown.
-        QTimer.singleShot(0, self, lambda: scroll.ensureWidgetVisible(group, 0, 48))
+        QTimer.singleShot(0, self, reveal)
 
     def sync_updates(self):
         service = self.owner.updates

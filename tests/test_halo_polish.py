@@ -128,9 +128,10 @@ class HaloPolishTests(unittest.TestCase):
         length = 2 * (w + h - 4 * r) + 4 * arc
         top_distance = 200.5 - r
         right_distance = w - 2 * r + arc + 200.5 - r
-        phase = top_distance / length - .30
-        top = render(controller(motion_phase=phase))
-        right = render(controller(motion_phase=phase + (right_distance - top_distance) / length))
+        # Wave slides evenly along the rim; Orbit speeds up and slows down by design (test_orbit).
+        phase = top_distance / length - .10
+        top = render(controller(halo_mode="wave", motion_phase=phase))
+        right = render(controller(halo_mode="wave", motion_phase=phase + (right_distance - top_distance) / length))
         top_colour, right_colour = top.pixelColor(200, 1), right.pixelColor(798, 200)
         self.assertGreater(top_colour.alpha(), 70)
         self.assertLess(top_colour.alpha(), 180)
@@ -139,7 +140,7 @@ class HaloPolishTests(unittest.TestCase):
 
     def test_corner_brushes_join_the_straight_rim_at_fractional_scales(self):
         for dpr in (1., 1.25, 2.):
-            image = render(controller(motion_phase=.17), dpr=dpr)
+            image = render(controller(halo_mode="wave", motion_phase=.17), dpr=dpr)
             for first, second in (((782, 1), (785, 1)), ((798, 582), (798, 585)),
                                   ((18, 598), (15, 598)), ((1, 18), (1, 15))):
                 a = image.pixelColor(round(first[0] * dpr), round(first[1] * dpr))
@@ -148,13 +149,13 @@ class HaloPolishTests(unittest.TestCase):
                 self.assertLessEqual(abs(a.blue() * a.alpha() - b.blue() * b.alpha()) / 255, 8)
 
     def test_4k_transition_has_no_coarse_coordinate_bands(self):
-        image = render(controller(motion_phase=0., glow_opacity=0), 3840, 2160)
+        image = render(controller(halo_mode="aura", glow_opacity=0), 3840, 2160)
         levels = [image.pixelColor(x, 1).alpha() for x in range(40, 3800)]
         self.assertGreater(max(levels) - min(levels), 100)
         self.assertLessEqual(max(abs(a - b) for a, b in zip(levels, levels[1:])), 3)
 
     def test_corner_spill_has_no_diagonal_partition_crease(self):
-        image = render(controller(primary=QColor("#0a0d14")), 870, 696)
+        image = render(controller(halo_mode="wave", primary=QColor("#0a0d14")), 870, 696)
         for depth in (20, 30, 40):
             # Mirror points across the inward diagonal have equal geometric
             # depth. Their light must change gradually, not switch brushes.

@@ -3,12 +3,13 @@ import math
 import time
 
 from PySide6.QtCore import Qt, QRectF, QPointF, Signal, QVariantAnimation, QEasingCurve
-from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QLinearGradient, QPixmap, QFont, QFontMetricsF
+from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QLinearGradient, QRadialGradient, QPixmap, QFont, QFontMetricsF
 from PySide6.QtWidgets import QWidget, QFrame, QSizePolicy, QGraphicsOpacityEffect
 
 from .models import TAGLINE, finding_lyrics
 from .gallery import (INK, INK_SOFT, INK_MUTED, CARD, MAT, FRAME, WALL, WHITE, FOCUS, ACCENT_INK, face, tint, mix,
-                      paint_shadow, spotlight_colour, ink_accent)
+                      paint_shadow, spotlight_colour, song_light, ink_accent)
+from .theme import hexc, is_dark
 
 
 def _ease(t):
@@ -289,40 +290,35 @@ class PrintThumb(QWidget):
 # --- the museum label ---------------------------------------------------------------
 
 class StatusDot(QWidget):
-    """Where the music comes from: a filled dot when connected, a ring while waiting."""
+    """A small lit dot beside the name of the player the music comes from."""
     def __init__(self):
         super().__init__()
-        self.state = "waiting"
         self.setFixedSize(12, 12)
-
-    def set_state(self, state):
-        if state != self.state:
-            self.state = state
-            self.update()
 
     def paintEvent(self, event):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        centre = QPointF(self.width() / 2, self.height() / 2)
-        if self.state == "waiting":
-            p.setPen(QPen(INK_MUTED, 1.5))
-            p.setBrush(Qt.BrushStyle.NoBrush)
-            p.drawEllipse(centre, 4, 4)
-        else:
-            p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(ACCENT_INK if self.state == "connected" else INK_SOFT)
-            p.drawEllipse(centre, 4.5, 4.5)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(ACCENT_INK)
+        p.drawEllipse(QPointF(self.width() / 2, self.height() / 2), 4, 4)
 
 
 class MuseumLabel(QFrame):
-    """A white card on the wall: title, artist, album, and where the music comes from.
+    """The song's card beside the print: glass that takes the print's light on its near side.
+
+    Title, artist, then the album with the player it comes from across the foot.
 
     When the song changes, the card's words turn over: they settle in from just below.
     """
+    RADIUS = 18
+
     def __init__(self, parent=None, controller=None):
         super().__init__(parent)
         self.c = controller
         self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+        self.start_width = self.target_width = self.width()
+        self.start_at = 0.
+        self.painted_light = None
         self.content = QWidget(self)
         self.effect = QGraphicsOpacityEffect(self.content)
         self.effect.setOpacity(1.)
@@ -336,10 +332,28 @@ class MuseumLabel(QFrame):
         self.turn_animation.valueChanged.connect(self._turning)
         self.turn_animation.finished.connect(self._turned)
 
+    def hang(self, x, y, width, height):
+        """Put the card in its place. While it turns over, its width eases to the new song's words."""
+        if self.turning():
+            if width != self.target_width:
+                self.start_width, self.target_width = self.width(), width
+                # A change that comes late in the turn still has the rest of it to ease through.
+                self.start_at = min(.9, self.turn_animation.currentValue() or 0.)
+            self.setGeometry(x, y, self.width(), height)
+            self._turning(self.turn_animation.currentValue() or 0.)
+        else:
+            self.start_width = self.target_width = width
+            self.setGeometry(x, y, width, height)
+
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        if self.turn_animation.state() != QVariantAnimation.State.Running:
+        if not self.turning():
             self.content.setGeometry(self.rect())
+
+    def follow_light(self):
+        """Repaint when the song's light has changed; the wall repaints only what lies in its own pool."""
+        if song_light(self.c).rgba() != self.painted_light:
+            self.update()
 
     def turn(self):
         """Turn the card over to the new song, unless motion is reduced or nobody can see it."""
@@ -347,18 +361,26 @@ class MuseumLabel(QFrame):
             return
         self.effect.setEnabled(True)
         self.turn_animation.stop()
+        self.start_width, self.start_at = self.width(), 0.
         self.turn_animation.start()
 
     def turning(self):
         return self.turn_animation.state() == QVariantAnimation.State.Running
 
     def _turning(self, value):
-        self.effect.setOpacity(value)
-        self.content.setGeometry(self.rect().translated(0, round(10 * (1 - value))))
+        share, words = max(0., (value - self.start_at) / (1 - self.start_at)), value
+        if self.target_width > self.start_width:
+            # A wider card opens first, so the longer words never run past its edge.
+            share, words = share / .8, max(0., (share - .8) / .2)
+        self.effect.setOpacity(words)
+        self.resize(round(self.start_width + (self.target_width - self.start_width) * min(1., share)), self.height())
+        # The words are set for the finished card at once, so they never re-wrap on the way.
+        self.content.setGeometry(0, round(10 * (1 - words)), self.target_width, self.height())
 
     def _turned(self):
         self.effect.setOpacity(1.)
         self.effect.setEnabled(False)
+        self.resize(self.target_width, self.height())
         self.content.setGeometry(self.rect())
 
     def card_rect(self):
@@ -367,12 +389,37 @@ class MuseumLabel(QFrame):
     def paintEvent(self, event):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        card = self.card_rect()
-        paint_shadow(p, card, 3, 10, .16, 4)
-        paint_shadow(p, card, 3, 2, .12, 1)
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(CARD)
-        p.drawRoundedRect(card, 3, 3)
+        card, dark = self.card_rect(), is_dark()
+        shape = QPainterPath()
+        shape.addRoundedRect(card, self.RADIUS, self.RADIUS)
+        # The glass is clear, so its shadow falls only around it, never through it.
+        around = QPainterPath()
+        around.addRect(QRectF(self.rect()))
+        p.save()
+        p.setClipPath(around.subtracted(shape))
+        paint_shadow(p, card, self.RADIUS, 8, .18, 3)
+        p.restore()
+        glass = QLinearGradient(card.topLeft(), card.bottomLeft())
+        glass.setColorAt(0, tint(hexc("#24342f") if dark else CARD, 150 if dark else 165))
+        glass.setColorAt(1, tint(hexc("#1a2723") if dark else CARD, 150))
+        p.fillPath(shape, glass)
+        light = song_light(self.c)
+        self.painted_light = light.rgba()
+        reach = 330.
+        near = QPointF(card.left() - 40, card.center().y())
+        fall = QRadialGradient(near, reach)
+        for stop, share in ((0, 1.), (.35, .55), (.7, .14), (1, 0.)):
+            fall.setColorAt(stop, tint(light, (46 if dark else 32) * share))
+        p.fillPath(shape, fall)
+        # The rim catches the same light on the near side and fades to plain glass on the far one.
+        rim = QLinearGradient(card.topLeft(), card.topRight())
+        plain = tint(WHITE, 26) if dark else tint(INK, 22)
+        rim.setColorAt(0, tint(mix(light, WHITE, .35) if dark else light, 74 if dark else 120))
+        rim.setColorAt(.5, plain)
+        rim.setColorAt(1, plain)
+        p.setPen(QPen(rim, 1))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawRoundedRect(card.adjusted(.5, .5, -.5, -.5), self.RADIUS - .5, self.RADIUS - .5)
 
 
 # --- the wall lettering ---------------------------------------------------------------

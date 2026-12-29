@@ -9,7 +9,7 @@ from PySide6.QtCore import (Qt, QEvent, QPoint, QPointF, QRect, QRectF, QSize, P
 from PySide6.QtGui import (QColor, QFont, QFontMetrics, QLinearGradient, QPainter,
                           QPainterPath, QPen)
 from PySide6.QtWidgets import (QAbstractButton, QDialog, QFrame, QGridLayout,
-    QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea, QSizePolicy,
+    QHBoxLayout, QLabel, QLineEdit, QPushButton, QSizePolicy,
     QSplitter, QVBoxLayout, QWidget)
 
 from .code_lyrics import paint_editor_ground
@@ -25,6 +25,7 @@ from .widgets import LyricCanvas
 from .gallery import paint_shadow, paint_focus, tint, INK, INK_SOFT, SHADOW
 from .theme import hexc, pick, style
 from .glass import icon as line_icon
+from .smooth_scroll import SmoothArea
 
 LIBRARY_STYLE = """
 QDialog#modeLibrary { background: #e7ece6; color: #1c2a26; }
@@ -432,7 +433,7 @@ class ModePreview(QWidget):
                 self._cover(p, QRectF(layout["cover"]))
             self._lyrics(p, QRectF(layout["canvas"]), scene, layout.get("alignment", "left"))
             compact = scene in COMPACT_CREDITS
-            for key, text, size in (() if words_only else (("song", c.track.title, 14 if compact else 22),
+            for key, text, size in (() if words_only or layout.get("paints_credits") else (("song", c.track.title, 14 if compact else 22),
                                                             ("artist", c.track.artist, 11 if compact else 13),
                                                             ("album", c.track.album, 10))):
                 _text(p, QRectF(layout[key]), text, size, QColor("#c2becf"))
@@ -450,12 +451,14 @@ class ModePreview(QWidget):
         # A quiet native transport silhouette gives each room its real scale.
         p.setPen(QPen(QColor(228, 219, 247, 35), 1))
         p.setBrush(QColor(8, 12, 19, 190))
-        p.drawRoundedRect(QRectF(190, 550, 620, 48), 20, 20)
+        bar = QRectF(layout["player"]).adjusted(4, 2, -4, -8) if layout and "player" in layout else QRectF(190, 550, 620, 48)
+        p.drawRoundedRect(bar, 20, 20)
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(_alpha(c.primary, .85))
-        p.drawEllipse(QRectF(225, 563, 22, 22))
+        middle = bar.center().y()
+        p.drawEllipse(QRectF(bar.left() + 35, middle - 11, 22, 22))
         p.setPen(QPen(_alpha(c.primary, .36), 2))
-        p.drawLine(QPointF(278, 574), QPointF(775, 574))
+        p.drawLine(QPointF(bar.left() + 88, middle), QPointF(bar.right() - 35, middle))
 
     def _halo(self, p):
         c = self.proxy
@@ -813,7 +816,7 @@ class ModeLibrary(QDialog):
         left_layout.setSpacing(10)
         self.count_label = _label("", "libraryCount")
         left_layout.addWidget(self.count_label)
-        self.scroll = QScrollArea()
+        self.scroll = SmoothArea()
         self.scroll.setObjectName("libraryScroll")
         self.scroll.setFrameShape(QFrame.Shape.NoFrame)
         self.scroll.setWidgetResizable(True)
@@ -842,7 +845,7 @@ class ModeLibrary(QDialog):
         detail = QVBoxLayout(self.detail)
         detail.setContentsMargins(18, 18, 18, 16)
         detail.setSpacing(10)
-        self.detail_scroll = QScrollArea()
+        self.detail_scroll = SmoothArea()
         self.detail_scroll.setObjectName("libraryDetailScroll")
         self.detail_scroll.setFrameShape(QFrame.Shape.NoFrame)
         self.detail_scroll.setWidgetResizable(True)

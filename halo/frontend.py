@@ -34,54 +34,66 @@ def action(text, callback, name=None):
 
 
 class FittedTitle(QLabel):
-    """Keep long song names inside the now-playing card at compact sizes."""
+    """The song's name on its card: one large line when it fits, else two smaller ones, then an ellipsis."""
+    ONE_LINE, LEAST = 27, 20        # below ONE_LINE the name may wrap; below LEAST it is cut
+
     def __init__(self, text):
         super().__init__(text)
         self.full_text = text
+        self.room, self.largest = 66, 34     # the height the card can give it, and its size when it is short
         self.setObjectName("title")
         self.setTextFormat(Qt.TextFormat.PlainText)
         self.setWordWrap(True)
-        self.setMaximumHeight(70)
-        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
 
     def setText(self, text):
         self.full_text = text
         self.setToolTip(text)
         self._fit()
 
+    def natural_width(self):
+        """How wide the name runs at its largest, on one line."""
+        return QFontMetrics(face(self.largest, QFont.Weight.DemiBold, display=True)).horizontalAdvance(self.full_text) + 4
+
+    def set_room(self, height, largest):
+        if (height, largest) != (self.room, self.largest):
+            self.room, self.largest = height, largest
+            self._fit()
+
     def resizeEvent(self, event):
         super().resizeEvent(event)
         self._fit()
 
+    @staticmethod
+    def _bounds(metrics, width, value):
+        return metrics.boundingRect(QRect(0, 0, width, 1000), int(Qt.TextFlag.TextWordWrap), value)
+
     def _fit(self):
-        width, height = max(40, self.width()), max(30, self.height())
-        value = self.full_text
-        preferred = QFont("Segoe UI")
-        preferred.setPixelSize(27)
-        preferred.setWeight(QFont.Weight.DemiBold)
-        minimum = 60 if QFontMetrics(preferred).horizontalAdvance(value) > width else 0
-        if self.minimumHeight() != minimum:
-            self.setMinimumHeight(minimum)
-        for size in range(27, 15, -1):
-            face = QFont("Segoe UI")
-            face.setPixelSize(size)
-            face.setWeight(QFont.Weight.DemiBold)
-            metrics = QFontMetrics(face)
-            bounds = metrics.boundingRect(QRect(0, 0, width, 1000), int(Qt.TextFlag.TextWordWrap), value)
-            if bounds.height() <= height:
+        width, value = max(40, self.width()), self.full_text
+        for size in range(self.largest, self.LEAST - 1, -1):
+            metrics = QFontMetrics(face(size, QFont.Weight.DemiBold, display=True))
+            bounds = self._bounds(metrics, width, value)
+            if size >= self.ONE_LINE:
+                fits = metrics.horizontalAdvance(value) < width
+            else:
+                fits = bounds.height() <= self.room and bounds.width() <= width
+            if fits:
                 break
-        if bounds.height() > height:
+        else:
             low, high = 0, len(value)
             while low < high:
                 middle = (low + high + 1) // 2
-                bounds = metrics.boundingRect(QRect(0, 0, width, 1000), int(Qt.TextFlag.TextWordWrap), value[:middle].rstrip() + "…")
-                if bounds.height() <= height:
+                bounds = self._bounds(metrics, width, value[:middle].rstrip() + "…")
+                if bounds.height() <= self.room and bounds.width() <= width:
                     low = middle
                 else:
                     high = middle - 1
             value = value[:low].rstrip() + "…"
-        self.setStyleSheet(f"font-size: {size}px; font-weight: 600;")
+            bounds = self._bounds(metrics, width, value)
+        self.setStyleSheet(f"font-family: 'Segoe UI Variable Display', 'Segoe UI'; font-size: {size}px; font-weight: 600;")
         super().setText(value)
+        self.setFixedHeight(max(metrics.height(), bounds.height()))
 
 
 class ElidedLabel(QLabel):

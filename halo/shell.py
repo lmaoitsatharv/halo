@@ -5,12 +5,13 @@ Playback stays outside the page stack, so every page controls the same song.
 from PySide6.QtCore import Qt, QRectF, QPointF, QSize
 from PySide6.QtGui import QColor, QPainter, QFont
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QStackedWidget,
-    QScrollArea, QSizePolicy, QSizeGrip, QLabel)
+    QSizePolicy, QSizeGrip, QLabel)
 
 from .glass import GlassPanel, SeekSlider, icon
 from .gallery import (INK, INK_SOFT, INK_MUTED, HANDSET_INK, HANDSET_MUTED, NavTile, PlaceNav, HandsetButton, tint)
 from .wall import FramedPrint, MuseumLabel, WallLyrics, PrintThumb, StatusDot
 from .frontend import text_label, action, FittedTitle, ElidedLabel, HaloMark, TransportButton
+from .smooth_scroll import SmoothArea
 from .theme import style, pick
 
 
@@ -27,6 +28,7 @@ class ListeningPage(QWidget):
         super().__init__()
         self.host = window
         self.c = c
+        self.label_place = None
         window.main_art = self.print = FramedPrint(c)
         self.print.setParent(self)
         self.print.clicked.connect(window.fullscreen)
@@ -34,26 +36,26 @@ class ListeningPage(QWidget):
         self.label = MuseumLabel(self, c)
         window.museum_label = self.label
         card = QVBoxLayout(self.label.content)
-        card.setContentsMargins(30, 22, 30, 30)
-        card.setSpacing(4)
+        card.setContentsMargins(32, 20, 32, 28)
+        card.setSpacing(2)
         window.title = FittedTitle("Waiting for music")
-        window.title.setMaximumHeight(80)
-        window.title.setMinimumHeight(38)
         card.addWidget(window.title)
         window.artist = ElidedLabel("Play something you love.")
-        style(window.artist, "font-size: 15px; color: #3e4c47;")
+        style(window.artist, "font-size: 17px; color: #3e4c47;")
         card.addWidget(window.artist)
-        window.album_label = ElidedLabel("")
-        style(window.album_label, "font-size: 12px; color: #55625e;")
-        card.addWidget(window.album_label)
-        card.addSpacing(10)
+        card.addStretch()
+        # The foot of the card: the album on the left, the player it comes from on the right.
         status = QHBoxLayout()
         status.setSpacing(8)
+        window.album_label = ElidedLabel("")
+        style(window.album_label, "font-size: 13px; color: #3e4c47;")
+        status.addWidget(window.album_label, 1)
         window.status_dot = StatusDot()
         status.addWidget(window.status_dot, 0, Qt.AlignmentFlag.AlignVCenter)
-        window.badge = text_label("Waiting for music", "badge")
+        window.badge = text_label("", "badge")
+        style(window.badge, "font-size: 13px; color: #3e4c47;")
         status.addWidget(window.badge)
-        status.addStretch()
+        status.addStretch()     # with no album, the player's name takes the left of the foot
         window.demo_button = action("Try the visual demo", lambda: c.set_demo(not c.demo), "ghost")
         window.demo_button.setToolTip("Preview Halo with original sample lyrics. No audio plays.")
         status.addWidget(window.demo_button)
@@ -68,9 +70,14 @@ class ListeningPage(QWidget):
         tools.setSpacing(6)
         window.lyrics_badge = text_label("Waiting for a song", "muted")
         style(window.lyrics_badge, "font-size: 12px; color: #55625e;")
-        tools.addWidget(window.lyrics_badge)
+        # It can hold a lyrics source's credit, which has links.
+        window.lyrics_badge.setTextFormat(Qt.TextFormat.AutoText)
+        window.lyrics_badge.setWordWrap(True)
+        window.lyrics_badge.setOpenExternalLinks(True)
+        window.lyrics_badge.setTextInteractionFlags(Qt.TextInteractionFlag.LinksAccessibleByMouse
+                                                    | Qt.TextInteractionFlag.LinksAccessibleByKeyboard)
         # The lyric style is chosen in Immersive's menu, on the Lyrics page and in Modes, not on this wall.
-        tools.addStretch()
+        tools.addWidget(window.lyrics_badge, 1)
         window.retry_button = action("", c.retry_lyrics, "ghost")
         window.retry_button.setIcon(icon("refresh", "#1c2a26", 18))
         window.retry_button.setIconSize(QSize(18, 18))
@@ -105,12 +112,30 @@ class ListeningPage(QWidget):
         frame = self.print.print_rect().translated(self.print.pos())
         x = frame.right() + gap
         label_height = 172 if self.height() >= 470 else 150
-        self.label.setGeometry(round(x - 8), round(frame.top() - 4), round(min(column, 440) + 16), label_height)
+        # A short window's lyric is smaller, so the name steps down with it and the words still lead.
+        self.host.title.set_room(*((66, 34) if label_height >= 170 else (54, 27)))
+        self.label_place = round(x - 8), round(frame.top() - 4), label_height, round(column)
+        self.fit_label()
         lyric_top = frame.top() + label_height + 8
         tools_height = 40
         lyric_bottom = frame.bottom() - tools_height - 6
         self.lyrics.setGeometry(round(x), round(lyric_top), round(column), max(110, round(lyric_bottom - lyric_top)))
-        self.tools.setGeometry(round(x), round(frame.bottom() - tools_height + 2), round(column), tools_height)
+        # In a narrow window the words need more height than the print leaves them; the tools move below.
+        tools_top = max(round(frame.bottom() - tools_height + 2), self.lyrics.geometry().bottom() + 6)
+        self.tools.setGeometry(round(x), min(tools_top, self.height() - tools_height), round(column), tools_height)
+
+    def fit_label(self):
+        """Hang the card as wide as its words need, never wider than the lyric below it."""
+        if self.label_place is None:
+            return
+        x, y, height, column = self.label_place
+        window, foot = self.host, 0
+        for item in (window.album_label, window.status_dot, window.badge, window.demo_button):
+            if not item.isHidden():
+                text = getattr(item, "full_text", None)
+                foot += 24 + (item.sizeHint().width() if text is None else item.fontMetrics().horizontalAdvance(text))
+        words = max(window.title.natural_width(), window.artist.fontMetrics().horizontalAdvance(window.artist.full_text) + 2, foot)
+        self.label.hang(x, y, min(column, max(300, words + 64)) + 16, height)
 
     def spotlight(self):
         """The pool of song light behind the print, in page coordinates."""
@@ -145,7 +170,7 @@ class SheetLayer(QWidget):
         close.setToolTip("Close  ·  Esc")
         heading.addWidget(close)
         content.addLayout(heading)
-        self.scroll = QScrollArea()
+        self.scroll = SmoothArea()
         self.scroll.setWidgetResizable(True)
         self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         content.addWidget(self.scroll, 1)

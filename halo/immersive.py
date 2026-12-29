@@ -25,7 +25,7 @@ from .glass import GlassPanel, GlassSlider, SeekSlider
 from .gallery import HandsetButton, mix, song_light
 from .scene_extras import COMPACT_CREDITS, EXTRA_SCENES, SCENE_CAPTIONS, extra_scene_layout, paint_extra_scene
 from .poster_wall import heard
-from .scene_rooms import OWN_BACKDROP, ROOM_SCENES, paint_backdrop
+from .scene_rooms import OWN_BACKDROP, OWN_WORDS, ROOM_SCENES, paint_backdrop
 from .room_menu import RoomMenu, MenuButton, MenuEntry, grouped, separator
 from .room_light import mix as blend, swell, vivid
 
@@ -375,8 +375,10 @@ class Immersive(QWidget):
         return [
             MenuEntry("submenu", "Room", "listening", submenu=self._choices(self.scene_select, "immersive_mode"),
                       detail=lambda: self.scene_select.currentText()),
-            MenuEntry("submenu", "Lyric style", "lyrics", submenu=self._choices(self.style_select, "lyric_style"),
-                      detail=lambda: self.style_select.currentText()),
+            # A room that writes the words in its own way has no use for a lyric style.
+            *(() if self.scene in OWN_WORDS else (
+                MenuEntry("submenu", "Lyric style", "lyrics", submenu=self._choices(self.style_select, "lyric_style"),
+                          detail=lambda: self.style_select.currentText()),)),
             # The same goes for the light round the edge, which Cinema leaves out.
             *(() if self.scene == "cinema" else (
                 MenuEntry("submenu", "Lighting", "halo", submenu=self._lighting_choices, detail=self._lighting_name),)),
@@ -575,8 +577,10 @@ class Immersive(QWidget):
         extra_layout = extra_scene_layout(self.scene, w, h)
         # Lyrics only, and rooms that show only the words (Flow lyrics), hide the cover and credits.
         lyrics_only = self.scene == "lyrics" or bool(extra_layout and extra_layout.get("words_only"))
-        for widget in (self.cover, self.title, self.artist, self.album):
-            widget.setVisible(not lyrics_only)
+        painted_credits = bool(extra_layout and extra_layout.get("paints_credits"))       # Vinyl's are on its note
+        self.cover.setVisible(not lyrics_only)
+        for widget in (self.title, self.artist, self.album):
+            widget.setVisible(not lyrics_only and not painted_credits)
         self.left_column.setVisible(False)
         compact_credits = self.scene in COMPACT_CREDITS
         self.title.setWordWrap(not compact_credits)
@@ -592,10 +596,16 @@ class Immersive(QWidget):
                 self.cover.move(extra_layout["cover"].topLeft())
                 for key, widget in (("song", self.title), ("artist", self.artist), ("album", self.album)):
                     widget.setGeometry(extra_layout[key])
+            if "player" in extra_layout:
+                # The song and the bar share the row at the foot of the room.
+                self.player.setGeometry(extra_layout["player"])
+                # Light enough to read over a white cover's sky too.
+                self.artist.setStyleSheet("font-size: 11px; color: #c6ccca;")
+                self.album.setStyleSheet("font-size: 10px; color: #b9b9c4;")
             self.canvas.setGeometry(extra_layout["canvas"])
             self.lyrics_status.setGeometry(extra_layout["status"])
             self.canvas.set_alignment(extra_layout["alignment"])
-            # A room that paints the artwork itself (Vinyl's turning label) hides the flat cover.
+            # A room that paints the artwork itself (on Vinyl's sleeve) hides the flat cover.
             self.cover.setVisible(not lyrics_only and not extra_layout.get("paints_cover", False))
             self.now_label.hide()
             self.words_label.hide()
@@ -666,8 +676,11 @@ class Immersive(QWidget):
             for widget in ((self.cover, self.title, self.artist, self.album) if cinema else ()) + (self.header, self.player):
                 widget.raise_()
         self.now_label.setAlignment(Qt.AlignmentFlag.AlignLeft)
+        left = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
+        if extra_layout and "player" in extra_layout:
+            left |= Qt.AlignmentFlag.AlignAbsolute      # Arabic and Hebrew names stay beside the cover too
         for label in (self.title, self.artist, self.album):
-            label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+            label.setAlignment(left)
         self.fit_title()
         for widget, text in ((self.artist, self.controller.track.artist), (self.album, self.controller.track.album or "Sound in colour")):
             widget.setText(QFontMetrics(widget.font()).elidedText(text, Qt.TextElideMode.ElideRight, widget.width()))

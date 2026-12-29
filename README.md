@@ -2,7 +2,7 @@
 
 A Windows companion for the music you play, inspired by ambient music lighting and desktop lyrics. It follows **Spotify**, a browser tab (Spotify or Apple Music on the web, YouTube, YouTube Music) or a music app. Independent software; not affiliated with Spotify, Apple, Google, Lumn or Verci.
 
-> **Version:** this guide describes **Halo 0.13.0**. Since 0.6.0 Halo has been the **Gallery wall** design; 0.4.0 and 0.5.0 used a dark glass window with a sidebar, with the same pages and settings.
+> **Version:** this guide describes **Halo 0.14.0**. Since 0.6.0 Halo has been the **Gallery wall** design; 0.4.0 and 0.5.0 used a dark glass window with a sidebar, with the same pages and settings.
 
 ## Download for Windows
 
@@ -25,7 +25,17 @@ Keep **Halo.exe**, **_internal** and **licenses** together in the extracted fold
 
 ![Halo's Listening page on the light wall, playing its original visual demo](docs/images/halo-desktop.png)
 
-## What's new in 0.13.0
+## What's new in 0.14.0
+
+- **Vinyl, made again.** A turntable on a desk in the evening. Your cover stands beside it and turns on the record's label, and the lamp and the lights take the cover's colours. The lyrics come into focus on the wall as they are sung, the song's name is handwritten on a note, and the frame holds the cover you played before. Vinyl has its own lettering, so **Lyric style** is not in the menu there.
+- **Lyrics from more places.** Halo now asks [Unison](https://docs.betterlyrics.org/unison) and [lrc.red](https://lrc.red) (formerly BiniLyrics) together with LRCLIB for every song, so more songs have lyrics and more of them are timed word by word. Lyrics from those two name their source beside the words and as the last line.
+- **Better matching.** Songs whose artists or film are written differently in the lyrics library are found now, when the length agrees.
+- **Orbit, made again.** Two lights, one in each of your song's colours, circle the screen. They sweep fast and close along the bottom, then slow and shrink over the top. Aura is unchanged.
+- **Deep space and Horizon:** the cover and the song's name stand in the bottom left corner, beside the player.
+- **Listening:** a new card for the song's name, in glass that catches the light of the cover.
+- **Smooth scrolling** on every page and list. **Reduce motion** turns it off.
+
+## In 0.13.0
 
 - **Equalizer, a new light.** Little stacks of light jump with the music, bass at the bottom of the screen and treble at the top. Choosing it turns on **React to audio**; choosing another light puts that back as it was.
 - **Fireflies, a new light.** Tiny lights drift around the edge on their own, then gather and pulse together on the beat.
@@ -166,7 +176,7 @@ The main window opens centered in your monitor's usable area, and maximizing is 
 ## Motion and lyric styles
 
 - **Aura:** calm, balanced album-colour light.
-- **Orbit:** a rotating two-colour rim with a travelling comet highlight.
+- **Orbit:** two lights, one in each colour, circling the screen on a thin line. They sweep fast and large along the bottom, then slow and shrink over the top.
 - **Wave:** moving colour ribbons around the screen.
 - **Pulse:** breathing light in Flow; in Music sync, bass and percussion accents drive a strong inward bloom and brightness changes.
 - **Prism:** a revolving spectrum based on the album palette.
@@ -177,7 +187,7 @@ The main window opens centered in your monitor's usable area, and maximizing is 
 - **Eclipse:** the sun's thin edge round the screen, with a soft corona and flares on loud moments.
 - **Storm:** thunderclouds lit from inside by the beat, with a bolt on the biggest hits. It keeps its own colours.
 
-The lyric-style selector controls the main preview, floating lyrics and all immersive scenes:
+The lyric-style selector controls the main preview, floating lyrics and the immersive scenes, except Vinyl, which has its own lettering on the wall:
 
 - **Ship:** smooth whole-line scrolling, smaller surrounding lines and fine, unframed illustrations. No word highlighting or spotlight box.
 - **Fisheye:** a kinetic word stack with quieter surrounding words and tilted colour strips, bent by a GPU lens when one is available, with [Lucide](https://lucide.dev) line symbols.
@@ -204,7 +214,7 @@ Nine additional designs are available in the bundled gallery:
 
 Previews follow the current song's lyrics, playback position, saved correction and artwork. Clearly labelled sample words appear when timed lyrics are unavailable. Preview motion can be paused and honours Reduce motion. See the [Modes guide](docs/modes.md).
 
-**Word timing.** Ship follows the source's line timestamps. The word-based styles use supplied word timestamps from LRCLIB Lyricsfile data or Enhanced LRC imports when available. Otherwise they estimate when each word is sung: each line is sung at the song's own pace, taken from its fullest lines, with words weighted by their syllables and the last word held. The lyrics badge distinguishes **Word synced**, **Mixed timing**, and **Line synced · words estimated**. Supplied timestamps can still be inaccurate.
+**Word timing.** Ship follows the source's line timestamps. The word-based styles use supplied word timestamps from LRCLIB, Unison, lrc.red or an Enhanced LRC import when available. Otherwise they estimate when each word is sung: each line is sung at the song's own pace, taken from its fullest lines, with words weighted by their syllables and the last word held. The lyrics badge distinguishes **Word synced**, **Mixed timing**, and **Line synced · words estimated**. Supplied timestamps can still be inaccurate.
 
 **Learn word timing from playback**, off by default, listens to your PC's sound while a song plays. On a first listen the words keep the estimate while Halo listens (the badge reads **Line synced · learning word timing**). When the song ends, the lines it heard clearly are saved, and replays use them (**Word timing learned on this PC**); lines it was unsure of stay estimated until another listen. Learned timing is an estimate, not verified sync.
 
@@ -244,7 +254,7 @@ Lighting research used [Lumn's official overview](https://www.trylumn.xyz/). Lyr
 - Reads title, artist, album artwork, playing/paused status, duration and timing from Windows' media session for the player it follows: Spotify, a browser tab or a music app.
 - Provides previous, next, play/pause and timeline seeking controls for that player.
 - Shows animated line-synced lyrics and uses supplied word timestamps where available, with an estimated fallback at the song's pace.
-- Searches other releases and common title spellings. Every lookup route checks title, artist, duration and explicit performance/version labels; matching albums and closer durations rank first. For a browser tab only, if nothing matches, it searches again without trusting the reported length, still requiring the same title, artist and version. This conservative matching can leave some songs without lyrics.
+- Searches other releases and common title spellings. Every lookup route checks title, artist, duration and explicit performance/version labels; matching albums and closer durations rank first. When a library lists a song's artists or film differently, it still matches if the length agrees within two seconds. For a browser tab only, if nothing matches, it searches again without trusting the reported length, still requiring the same title, artist and version. This conservative matching can leave some songs without lyrics.
 - Saves a timing correction from −10000 to +10000 ms for each recording.
 - Remembers imported timed lyrics and deliberately selected sources by title, artist, album and rounded duration.
 - Optional **React to audio** analyses local output levels and bass/percussion changes via WASAPI loopback. Otherwise, the glow moves gently.
@@ -252,7 +262,7 @@ Lighting research used [Lumn's official overview](https://www.trylumn.xyz/). Lyr
 
 ## Privacy and limitations
 
-Song details and artwork are read locally through [Windows media controls](https://learn.microsoft.com/en-us/uwp/api/windows.media.control.globalsystemmediatransportcontrolssessionmanager). Lyrics requests send the current song title, artist, album and duration to [LRCLIB](https://lrclib.net/docs); no account or credentials are requested. Automatic results are cached in memory. Explicitly chosen or imported lyrics and song corrections are saved locally in `saved-lyrics/` beside Halo's settings. Saved records are bounded to 2 MiB each and 512 recordings. Share cards are made on your PC and saved or copied only where you choose.
+Song details and artwork are read locally through [Windows media controls](https://learn.microsoft.com/en-us/uwp/api/windows.media.control.globalsystemmediatransportcontrolssessionmanager). Lyrics requests send the current song title, artist, album and duration to [LRCLIB](https://lrclib.net/docs). At the same time its title, lead artist and duration go to [Unison](https://docs.betterlyrics.org/unison), a library of lyrics synced by its community, and its title and lead artist to [lrc.red](https://lrc.red/api) (formerly BiniLyrics). No account or credentials are requested. Automatic results are cached in memory. Explicitly chosen or imported lyrics and song corrections are saved locally in `saved-lyrics/` beside Halo's settings. Saved records are bounded to 2 MiB each and 512 recordings. Share cards are made on your PC and saved or copied only where you choose.
 
 **Players.** Halo follows players that report to Windows' media controls, the ones shown in Windows' media flyout. Players that don't report cannot be named, though the halo still reacts to their sound. Halo was tried with the Spotify app and with Apple Music in Brave; other browsers and apps are expected to work the same way but were not tried. A muted video playing in another tab can take over a second and a half after your player pauses. An upload titled "Song - Artist" (the reverse of the usual order) is read backwards and finds no lyrics.
 
@@ -264,7 +274,7 @@ Audio-reactive mode measures **all sound on the current default output device**,
 
 **Learn word timing from playback** is optional and off by default, in **Lyrics → Timing & lyrics**. While it is on and a song is playing, a small model running on this PC analyses **all sound on the current default output device**, including other apps, to place each lyric word. Audio stays in memory for about 30 seconds at most and is never saved or sent anywhere; only word times are stored, in a `learned-timing` folder beside your settings, for up to 512 songs. **Forget learned timing** and **Forget all** remove them. It cannot follow lyrics in scripts other than Latin, or imported lyrics; those keep the estimate. Spotify's User Guidelines restrict recording content and feeding it into machine learning models, so turn this on only if you accept that.
 
-Lyrics coverage and accuracy depend on LRCLIB or your import. When words are wrong, choose a different matched source or import corrected timed lyrics. A constant offset helps consistently early/late lyrics; it cannot repair uneven drift. If the service is unavailable, use **Retry** after a moment. Ads, podcasts, videos and untimed tracks may have no synced lyrics. Unless **Learn word timing from playback** is on, Halo does not analyse the vocals.
+Lyrics coverage and accuracy depend on LRCLIB, Unison, lrc.red or your import. All three are asked at once, and what is shown stays for the whole song. Lyrics LRCLIB has timed by line give way to word-timed ones from Unison or lrc.red only when both have the same words at the same moments. Lyrics from Unison (with the person who submitted them) and lrc.red name their source, beside the lyrics and as their last line. When words are wrong, choose a different matched source or import corrected timed lyrics. A constant offset helps consistently early/late lyrics; it cannot repair uneven drift. If the service is unavailable, use **Retry** after a moment. Ads, podcasts, videos and untimed tracks may have no synced lyrics. Unless **Learn word timing from playback** is on, Halo does not analyse the vocals.
 
 Malformed or unusually large lyric inputs are rejected before display. Imports are limited to 512 KiB, 2,000 cues, 32 timestamps per source line, 2,000 characters and 256 words per cue, and 20,000 expanded words and 250,000 expanded characters across the track. HTTP lyric responses are limited to 4 MiB. A rejected import keeps the current lyrics.
 
